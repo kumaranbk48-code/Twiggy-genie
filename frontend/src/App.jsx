@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
-const SUGGESTIONS = [
+const BASE_SUGGESTIONS = [
   'Spicy veg under ₹300 in 30 minutes, no peanuts',
   'Chicken biryani for two',
   'Light Jain lunch',
@@ -105,7 +105,7 @@ function AuthForm({ onAuth }) {
   const params = new URLSearchParams(window.location.search);
   const resetToken = params.get('reset');
   const verifyToken = params.get('verify');
-  const [mode, setMode] = useState(resetToken ? 'reset' : 'signup');
+  const [mode, setMode] = useState(resetToken ? 'reset' : (localStorage.getItem('twiggy_auth_mode') || 'signup'));
   const [form, setForm] = useState({
     name: '', email: '', password: '', confirmPassword: '', phone: '', address: '', city: 'Bengaluru', lat: null, lng: null,
     diet: 'veg', allergens: '', budget: 500,
@@ -265,10 +265,10 @@ function ToolTrace({ tools }) {
   if (!tools?.length) return null;
   return (
     <details className="tool-trace" open>
-      <summary>Tool calls ({tools.length})</summary>
+      <summary>How Genie checked this ({tools.length} steps)</summary>
       {tools.map((tool, index) => (
         <div className="tool-row" key={`${tool.name}-${index}`}>
-          <span>{tool.ok === false ? '⚠️' : '✓'} {tool.name}</span>
+          <span>{tool.ok === false ? '⚠️' : '✓'} {{search_restaurants:'Searched restaurants',search_dishes:'Searched safe dishes',get_menu:'Checked menu',add_to_cart:'Added to cart',update_cart_item:'Updated quantity',remove_from_cart:'Removed item',clear_cart:'Started a fresh cart',view_cart:'Checked cart',preview_order:'Created preview',place_order:'Placed order',track_order:'Tracked order',cancel_order:'Cancelled order'}[tool.name] || tool.name}</span>
           <small>{tool.summary || ''}</small>
         </div>
       ))}
@@ -276,7 +276,7 @@ function ToolTrace({ tools }) {
   );
 }
 
-function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmationLabel }) {
+function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmationLabel, pendingSubstitution }) {
   async function changeQuantity(item, quantity) {
     const data = await api(`/api/cart/items/${item.dish.id}`, token, {
       method: 'PATCH', body: JSON.stringify({ quantity }),
@@ -290,7 +290,17 @@ function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmatio
   return (
     <aside className="card cart-panel">
       <div className="panel-title"><h2>Live cart</h2>{cart?.items?.length > 0 && <button onClick={clear}>Clear</button>}</div>
-      {!cart?.items?.length ? <p className="muted">Your cart is empty. Ask Genie for something tasty.</p> : (
+{pendingSubstitution && (
+        <div className="warning">
+          <strong>Suggested alternative</strong>
+          <p>{pendingSubstitution.name} from {pendingSubstitution.restaurant_name} — {money(pendingSubstitution.price)} • ETA {pendingSubstitution.eta_minutes} min</p>
+          <div className="group-actions">
+            <button className="primary" onClick={() => onSend('yes')}>Yes, add this</button>
+            <button onClick={() => onSend('no')}>No, try another</button>
+          </div>
+        </div>
+      )}
+      {!cart?.items?.length ? <p className="muted">{pendingSubstitution ? 'Nothing is in your cart yet. Approve the alternative to add it.' : 'Your cart is empty. Ask Genie for something tasty.'}</p> : (
         <>
           <p className="restaurant-name">{cart.restaurant?.name} • {cart.restaurant?.status_label} • {cart.eta_minutes} min</p>
           {cart.items.map((item) => (
@@ -377,7 +387,7 @@ function SuggestionsPanel({ token, onSend }) {
   useEffect(() => {
     api('/api/suggestions', token).then(setData).catch(() => {});
   }, [token]);
-  if (!data) return null;
+  if (!data) return <aside className="card suggestions-panel"><h2>Ideas for you</h2><p className="muted">Loading suggestions…</p></aside>;
   return (
     <aside className="card suggestions-panel">
       <h2>{data.meal[0].toUpperCase() + data.meal.slice(1)} ideas</h2>
@@ -506,6 +516,7 @@ export default function App() {
   const [order, setOrder] = useState(null);
   const [needsConfirmation, setNeedsConfirmation] = useState(() => localStorage.getItem('twiggy_needs_confirmation') === 'true');
   const [confirmationLabel, setConfirmationLabel] = useState('Yes, place this order');
+  const [pendingSubstitution, setPendingSubstitution] = useState(null);
   const [busy, setBusy] = useState(false);
   const [speak, setSpeak] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -528,6 +539,7 @@ export default function App() {
     if (token) await api('/api/auth/logout', token, { method: 'POST', body: '{}' }).catch(() => null);
     localStorage.removeItem('twiggy_token');
     localStorage.removeItem('twiggy_needs_confirmation');
+    localStorage.setItem('twiggy_auth_mode', 'login');
     localStorage.removeItem('twiggy_user');
     setToken('');
     setUser(null);
@@ -669,6 +681,7 @@ export default function App() {
           setOrder(finalResult.order);
         }
         setNeedsConfirmation(finalResult.needs_confirmation || finalResult.needs_substitution_confirmation);
+        setPendingSubstitution(finalResult.needs_substitution_confirmation ? finalResult.substitution_dish : null);
         if (/fresh preview|cart changed|expired/i.test(finalResult.reply)) setConfirmationLabel('Yes, place this updated order');
         if (speak) speakReply(finalResult.reply);
       }
@@ -771,7 +784,10 @@ export default function App() {
           </div>
 
           <div className="suggestions">
-            {SUGGESTIONS.map((suggestion) => <button key={suggestion} onClick={() => send(suggestion)}>{suggestion}</button>)}
+            {(user.diet === 'nonveg' || user.diet === 'eggetarian'
+              ? BASE_SUGGESTIONS
+              : BASE_SUGGESTIONS.filter((x) => !/chicken/i.test(x)).concat('Paneer biryani for two')
+            ).map((suggestion) => <button key={suggestion} onClick={() => send(suggestion)}>{suggestion}</button>)}
           </div>
 
           {voiceState !== 'idle' && (
@@ -799,7 +815,7 @@ export default function App() {
             >
               {voiceState === 'listening' ? '■' : '🎙️'}
             </button>
-            <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Try: make it two / swap for something less spicy" />
+            <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask Genie for food…" />
             <label className="speak-toggle"><input type="checkbox" checked={speak} onChange={(event) => setSpeak(event.target.checked)} /> Speak</label>
             {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}>Stop voice</button>}
             <button className="primary" disabled={busy || !input.trim()} title={!input.trim() ? 'Type a message first' : 'Send'}>{busy ? '…' : 'Send'}</button>
@@ -807,7 +823,7 @@ export default function App() {
         </div>
 
         <div className="side-column">
-          <CartPanel cart={cart} token={token} onCart={setCart} onSend={send} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} />
+          <CartPanel cart={cart} token={token} onCart={setCart} onSend={send} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} pendingSubstitution={pendingSubstitution} />
           <SuggestionsPanel token={token} onSend={send} />
           <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} user={user} />
           <ProfilePanel user={user} token={token} onUser={setUser} onCart={setCart} tokenForCart={token} onDeleteAccount={() => { localStorage.removeItem('twiggy_token'); localStorage.removeItem('twiggy_user'); setToken(''); setUser(null); setCart(null); setOrder(null); }} />

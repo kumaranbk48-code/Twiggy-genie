@@ -169,3 +169,5 @@ header { position:sticky; top:0; z-index:5; background:rgba(255,250,243,.86); ba
 .profile-panel { border-top:6px solid #0ea5e9; }
 .order-panel { border-top:6px solid #dc2626; }
 @media (max-width:900px){ .auth-page{padding:1rem;gap:1.2rem}.hero h1{font-size:2.6rem}.layout{grid-template-columns:1fr}.profile-chip{flex-wrap:wrap;border-radius:1.2rem} }
+.suggestions { flex-wrap:wrap; overflow-x:visible; }
+@media (max-width:600px){ .suggestions button{flex:1 1 46%; white-space:normal} .composer{gap:.4rem;padding:.7rem} .composer input{min-width:0} }

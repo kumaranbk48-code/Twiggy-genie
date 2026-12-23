@@ -59,7 +59,7 @@ function constraintNote(user, intent) {
   if (diet) notes.push(`diet: ${diet}`);
   const allergens = [...new Set([...(user.allergens || []), ...(intent.extra_allergens || [])])];
   if (allergens.length) notes.push(`avoiding ${allergens.join(', ')}`);
-  if (intent.budget) notes.push(`budget ${money(intent.budget)}`);
+  if (intent.budget) notes.push(`${intent.budget_carried ? 'previous ' : ''}budget ${money(intent.budget)}`);
   else if (user.budget) notes.push(`saved budget ${money(user.budget)}`);
   if (intent.max_eta_minutes) notes.push(`ETA within ${intent.max_eta_minutes} min`);
   return notes.length ? `Checked your constraints (${notes.join('; ')}).` : '';
@@ -121,6 +121,11 @@ export class GenieAgent {
         const alreadyInCart = cartNow.items.some((item) => queryWords.every((word) => item.dish.name.toLowerCase().includes(word)));
         if (!alreadyInCart) intent = { ...intent, action: 'order', edit_type: null };
       }
+
+      if (intent.action === 'order' && !intent.budget && state.last_budget) {
+        intent = { ...intent, budget: state.last_budget, budget_carried: true };
+      }
+      if (intent.action === 'order' && intent.budget) state.last_budget = intent.budget;
 
       let result;
       if (intent.action === 'help') result = await this.help(user, tools);

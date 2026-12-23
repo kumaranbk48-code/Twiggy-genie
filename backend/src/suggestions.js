@@ -41,6 +41,25 @@ export async function getSuggestions(user, provider) {
   } catch {
     weather = null;
   }
+  if (!weather && !provider) {
+    try {
+      const response = await fetch(`https://wttr.in/${location.lat},${location.lng}?format=j1`, {
+        signal: AbortSignal.timeout(5000),
+        headers: { 'User-Agent': 'TwiggyGenie/1.0' },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        const current = data.current_condition?.[0];
+        if (current) {
+          const desc = String(current.weatherDesc?.[0]?.value || '').toLowerCase();
+          weather = {
+            temperature_c: Number(current.temp_C),
+            code: /rain|drizzle|thunder/.test(desc) ? 61 : 0,
+          };
+        }
+      }
+    } catch { weather = null; }
+  }
 
   const condition = weather ? weatherLabel(weather.code, weather.temperature_c) : null;
   let meal = 'lunch';
