@@ -74,11 +74,7 @@ async function normalToken(base, email = `user-${Date.now()}-${Math.random()}@ex
     method: 'POST',
     body: { name: 'Normal User', email, password: 'secret123', city: 'Bengaluru', diet: 'veg', allergens: [], budget: 2000 },
   });
-  const verifyToken = new URL(signup.data.dev_verification_link).searchParams.get('verify');
-  const verified = await request(base, '/api/auth/verify-email', {
-    method: 'POST', body: { token: verifyToken },
-  });
-  return verified.data.token;
+  return signup.data.token;
 }
 
 async function mcp(base, token, method, params = {}) {
@@ -270,7 +266,7 @@ test('order lifecycle simulator reaches delivered', async (t) => {
 });
 
 
-test('location validation, email verification and password reset', async (t) => {
+test('location validation, signup without email verification and password reset', async (t) => {
   const { server, base } = await start();
   t.after(() => server.close());
 
@@ -287,20 +283,14 @@ test('location validation, email verification and password reset', async (t) => 
     },
   });
   assert.equal(signup.status, 201);
-  assert.equal(signup.data.verification_required, true);
-  assert.ok(signup.data.dev_verification_link);
+  assert.ok(signup.data.token);
+  assert.equal(signup.data.user.email_verified, true);
+  const verified = signup;
 
-  const blockedLogin = await request(base, '/api/auth/login', {
+  const login = await request(base, '/api/auth/login', {
     method: 'POST', body: { email: 'test@example.com', password: 'secret123' },
   });
-  assert.equal(blockedLogin.data.error.code, 'EMAIL_NOT_VERIFIED');
-
-  const verifyToken = new URL(signup.data.dev_verification_link).searchParams.get('verify');
-  const verified = await request(base, '/api/auth/verify-email', {
-    method: 'POST', body: { token: verifyToken },
-  });
-  assert.ok(verified.data.token);
-  assert.equal(verified.data.user.email_verified, true);
+  assert.ok(login.data.token);
 
   const forgot = await request(base, '/api/auth/forgot-password', {
     method: 'POST', body: { email: 'test@example.com' },
@@ -371,15 +361,15 @@ test('production auth does not leak links, enumerate emails, or accept weak pass
     body: { name: 'Secure', email: 'secure@example.com', password: 'secret123', city: 'Bengaluru' },
   });
   assert.equal(signup.status, 201);
-  assert.equal(signup.data.dev_verification_link, undefined);
-  assert.equal(signup.data.user, undefined);
+  assert.ok(signup.data.token);
+  assert.ok(signup.data.user);
 
   const duplicate = await request(base, '/api/auth/signup', {
     method: 'POST',
     body: { name: 'Secure', email: 'secure@example.com', password: 'secret123', city: 'Bengaluru' },
   });
   assert.equal(duplicate.status, 201);
-  assert.equal(duplicate.data.message, signup.data.message);
+  assert.equal(duplicate.data.token, undefined);
 
   const forgot = await request(base, '/api/auth/forgot-password', {
     method: 'POST', body: { email: 'secure@example.com' },

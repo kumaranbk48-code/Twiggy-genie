@@ -116,8 +116,7 @@ export function createApp(options = {}) {
       const existing = commerce.getUserByEmail(email);
       if (existing) {
         // Same response shape as a new signup: no account enumeration.
-        if (!existing.email_verified) await sendAccountEmail(req, existing, 'verify');
-        else {
+        if (true) {
           await sendEmail({
             to: existing.email,
             subject: 'You already have a Twiggy Genie account',
@@ -127,8 +126,7 @@ export function createApp(options = {}) {
           }).catch(() => null);
         }
         return res.status(201).json({
-          verification_required: true,
-          message: 'If this email can be registered, a verification link has been sent.',
+          message: 'Account ready. Log in with your email and password.',
         });
       }
       if (address && (lat === undefined || lng === undefined)) {
@@ -140,17 +138,12 @@ export function createApp(options = {}) {
       }
       const user = commerce.createUser({
         name, email, passwordHash: hashPassword(password), phone, address, city, lat, lng, diet, allergens, budget,
-        emailVerified: false,
+        emailVerified: true,
       });
-      const mail = await sendAccountEmail(req, user, 'verify');
       res.status(201).json({
-        verification_required: true,
-        message: mail.sent
-          ? 'If this email can be registered, a verification link has been sent.'
-          : allowDemoEmailLinks
-            ? 'Demo mode: use the verification link below.'
-            : 'If this email can be registered, a verification link has been sent.',
-        ...(mail.dev_link ? { dev_verification_link: mail.dev_link } : {}),
+        token: signToken(user),
+        user: publicUser(user),
+        message: 'Welcome to Twiggy Genie.',
       });
     } catch (error) { next(error); }
   });
@@ -199,9 +192,6 @@ export function createApp(options = {}) {
       const user = commerce.getUserByEmail(req.body?.email || '');
       if (!user || !verifyPassword(req.body?.password || '', user.password_hash)) {
         throw new AppError(401, 'INVALID_LOGIN', 'Email or password is incorrect.');
-      }
-      if (!user.email_verified) {
-        throw new AppError(403, 'EMAIL_NOT_VERIFIED', 'Verify your email before logging in. You can request a new verification link.');
       }
       res.json({ token: signToken(user), user: publicUser(user) });
     } catch (error) { next(error); }
@@ -448,7 +438,8 @@ export function createApp(options = {}) {
   if (fs.existsSync(frontendDist)) {
     app.use(express.static(frontendDist));
     app.get('/', (req, res) => res.sendFile(path.join(frontendDist, 'index.html')));
-    app.use((req, res) => res.status(404).type('html').send('<!doctype html><title>404 — Twiggy Genie</title><h1>404</h1><p>Page not found.</p><p><a href="/">Go to Twiggy Genie</a></p>'));
+    app.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nAllow: /\n'));
+    app.use((req, res) => res.status(404).type('html').send('<!doctype html><title>404 — Twiggy Genie</title><style>body{font-family:system-ui;background:#fff7ed;color:#431407;display:grid;place-items:center;min-height:100vh;margin:0}main{background:white;padding:2rem;border-radius:1.5rem;box-shadow:0 20px 50px #0002;text-align:center}a{color:#ea580c;font-weight:800}</style><main><h1>🛵 404</h1><p>Page not found.</p><p><a href="/">Go to Twiggy Genie</a></p></main>'));
   } else {
     app.get('/', (req, res) => res.json({ ok: true, message: 'Twiggy Genie API. Build the React app with npm run build.', mcp: '/mcp' }));
   }

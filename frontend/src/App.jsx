@@ -116,7 +116,6 @@ function AuthForm({ onAuth }) {
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [consent, setConsent] = useState(false);
 
   useEffect(() => {
     // Strip account tokens from the URL/history immediately.
@@ -142,7 +141,6 @@ function AuthForm({ onAuth }) {
       errors.password = 'Use at least 8 characters with a letter and a number.';
     }
     if ((mode === 'signup' || mode === 'reset') && form.password !== form.confirmPassword) errors.confirmPassword = 'Passwords do not match.';
-    if (mode === 'signup' && !consent) errors.consent = 'Please accept the terms and privacy notice.';
     setFieldErrors(errors);
     if (Object.keys(errors).length) { setBusy(false); return; }
     try {
@@ -155,9 +153,8 @@ function AuthForm({ onAuth }) {
             allergens: form.allergens.split(',').map((x) => x.trim()).filter(Boolean),
           }),
         });
-        setMessage(data.message);
-        setDevLink(data.dev_verification_link || '');
-        setMode('login');
+        if (data.token && data.user) onAuth(data.token, data.user);
+        else { setMessage(data.message); setMode('login'); }
       } else if (mode === 'login') {
         const data = await api('/api/auth/login', null, {
           method: 'POST', body: JSON.stringify({ email: form.email, password: form.password }),
@@ -203,20 +200,22 @@ function AuthForm({ onAuth }) {
       <section className="hero">
         <div className="logo">🛵 Twiggy Genie</div>
         <h1>Order food by chatting.</h1>
-        <p>Safe by code: your diet and allergens are checked before anything enters the cart. Genie always previews before ordering.</p>
-        <ul>
-          <li>Same MCP tools for Genie, Claude, Cursor and other assistants</li>
-          <li>Visible tool calls, live cart and live order tracking</li>
-          <li>Voice, Hinglish, group orders and weather-aware suggestions</li>
-        </ul>
+        <p>Tell Genie what you crave. It checks your diet, allergens and budget, builds a safe cart, and waits for your yes.</p>
+        <div className="hero-badges">
+          <span>🥗 Diet-safe</span><span>🛒 Live cart</span><span>🎙️ Voice + Hinglish</span><span>👥 Group orders</span>
+        </div>
+        <div className="hero-card">
+          <strong>Try saying</strong>
+          <p>“Spicy veg under ₹300 in 30 minutes, no peanuts”</p>
+        </div>
       </section>
 
       <form className="card auth-card" onSubmit={submit}>
         <div className="tabs">
-          <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => setMode('signup')}>Sign up</button>
-          <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Log in</button>
+          <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '', confirmPassword: '' })); }}>Sign up</button>
+          <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '', confirmPassword: '' })); }}>Log in</button>
         </div>
-        {mode === 'signup' && <label>Name<input id="name" name="name" autoComplete="name" required {...field('name')} placeholder="Bharath" />{fieldErrors.name && <small className="error">{fieldErrors.name}</small>}</label>}
+        {mode === 'signup' && <label>Name<input id="name" name="name" autoComplete="name" required {...field('name')} placeholder="Your Name" />{fieldErrors.name && <small className="error">{fieldErrors.name}</small>}</label>}
         {mode !== 'reset' && <label>Email<input id="email" name="email" autoComplete="email" required type="email" {...field('email')} placeholder="you@example.com" />{fieldErrors.email && <small className="error">{fieldErrors.email}</small>}</label>}
         {mode === 'signup' && <label>Phone (optional)<input id="phone" name="phone" autoComplete="tel" type="tel" {...field('phone')} placeholder="+91…" /></label>}
         {mode !== 'forgot' && (
@@ -232,7 +231,6 @@ function AuthForm({ onAuth }) {
           </label>
         )}
         {mode !== 'forgot' && <label className="check-row"><input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} /> Show password</label>}
-        {mode === 'signup' && <label className="check-row"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> I agree to the terms and privacy notice.{fieldErrors.consent && <small className="error">{fieldErrors.consent}</small>}</label>}
         {mode === 'signup' && (
           <>
             <LocationField value={form} onChange={setForm} />
@@ -255,8 +253,7 @@ function AuthForm({ onAuth }) {
         </button>
         {mode === 'login' && (
           <div className="auth-links">
-            <button type="button" onClick={() => setMode('forgot')}>Forgot password?</button>
-            <button type="button" onClick={resendVerification}>Resend verification email</button>
+            <button type="button" onClick={() => { setMode('forgot'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '', confirmPassword: '' })); }}>Forgot password?</button>
           </div>
         )}
       </form>
@@ -349,7 +346,7 @@ function ProfilePanel({ user, token, onUser, onCart, tokenForCart, onDeleteAccou
   });
   return (
     <details className="card profile-panel">
-      <summary>Profile & safety rules {user.email_verified ? '• email verified ✓' : ''}</summary>
+      <summary>Profile & safety rules</summary>
       <form onSubmit={save}>
         <LocationField value={form} onChange={(next) => { setForm(next); setSaved(false); }} />
         <div className="two-col">
