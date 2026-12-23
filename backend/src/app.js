@@ -35,18 +35,26 @@ export function createApp(options = {}) {
   const app = express();
   const auth = requireAuth(commerce);
 
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(self)');
+    if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
 
   // Very small in-memory rate limit for auth/eval endpoints.
   const attempts = new Map();
   const rateLimit = (limit) => (req, res, next) => {
-    const key = `${req.ip}:${req.path}`;
+    const identity = String(req.body?.email || '').toLowerCase().trim();
+    const key = `${req.ip}:${req.path}:${identity}`;
     const now = Date.now();
     const recent = (attempts.get(key) || []).filter((time) => now - time < 15 * 60 * 1000);
     if (recent.length >= limit) return next(new AppError(429, 'RATE_LIMITED', 'Too many attempts. Try again later.'));
@@ -55,13 +63,18 @@ export function createApp(options = {}) {
     return next();
   };
 
-  app.get('/api/health', (req, res) => {
-    const restaurants = db.prepare('SELECT COUNT(*) AS count FROM restaurants').get().count;
-    const dishes = db.prepare('SELECT COUNT(*) AS count FROM dishes').get().count;
-    res.json({ ok: true, service: 'twiggy-genie', restaurants, dishes, mcp: '/mcp' });
-  });
+  app.get('/api/health', (req, res) => res.json({ ok: true }));
 
   const appOrigin = (req) => process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+  const allowDemoEmailLinks = options.allowDemoEmailLinks ?? (
+    process.env.ALLOW_DEMO_EMAIL_LINKS === 'true' && process.env.NODE_ENV !== 'production'
+  );
+  const validatePassword = (password) => {
+    const value = String(password || '');
+    if (value.length < 8 || !/[A-Za-z]/.test(value) || !/[0-9]/.test(value)) {
+      throw new AppError(400, 'INVALID_PASSWORD', 'Password must be at least 8 characters and include a letter and a number.');
+    }
+  };
 
   async function sendAccountEmail(req, user, type) {
     const token = commerce.createAccountToken(user.id, type);
@@ -74,6 +87,7 @@ export function createApp(options = {}) {
         ? 'Welcome to Twiggy Genie. Verify your email using this link:'
         : 'Use this link to reset your Twiggy Genie password. It expires in 1 hour:',
       link,
+      allowDevLink: allowDemoEmailLinks,
     });
   }
 
@@ -89,11 +103,30 @@ export function createApp(options = {}) {
     } catch (error) { next(error); }
   });
 
-  app.post('/api/auth/signup', rateLimit(100), async (req, res, next) => {
+  app.post('/api/auth/signup', rateLimit(10), async (req, res, next) => {
     try {
-      let { name, email, password, address, city, lat, lng, diet, allergens, budget } = req.body || {};
-      if (!name || !email || !password || String(password).length < 6) {
-        throw new AppError(400, 'INVALID_SIGNUP', 'Name, email and a password of at least 6 characters are required.');
+      let { name, email, password, phone, address, city, lat, lng, diet, allergens, budget } = req.body || {};
+      if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) {
+        throw new AppError(400, 'INVALID_SIGNUP', 'Name and a valid email are required.');
+      }
+      validatePassword(password);
+      const existing = commerce.getUserByEmail(email);
+      if (existing) {
+        // Same response shape as a new signup: no account enumeration.
+        if (!existing.email_verified) await sendAccountEmail(req, existing, 'verify');
+        else {
+          await sendEmail({
+            to: existing.email,
+            subject: 'You already have a Twiggy Genie account',
+            text: 'Someone tried to sign up with this email. If this was you, log in or reset your password.',
+            link: appOrigin(req),
+            allowDevLink: false,
+          }).catch(() => null);
+        }
+        return res.status(201).json({
+          verification_required: true,
+          message: 'If this email can be registered, a verification link has been sent.',
+        });
       }
       if (address && (lat === undefined || lng === undefined)) {
         const location = await validateAddress({ address, city }, options.locationProvider);
@@ -103,15 +136,18 @@ export function createApp(options = {}) {
         lng = location.lng;
       }
       const user = commerce.createUser({
-        name, email, passwordHash: hashPassword(password), address, city, lat, lng, diet, allergens, budget,
+        name, email, passwordHash: hashPassword(password), phone, address, city, lat, lng, diet, allergens, budget,
         emailVerified: false,
       });
       const mail = await sendAccountEmail(req, user, 'verify');
       res.status(201).json({
         verification_required: true,
-        message: mail.sent ? 'Check your email to verify your account.' : 'Demo mode: use the verification link below.',
+        message: mail.sent
+          ? 'If this email can be registered, a verification link has been sent.'
+          : allowDemoEmailLinks
+            ? 'Demo mode: use the verification link below.'
+            : 'If this email can be registered, a verification link has been sent.',
         ...(mail.dev_link ? { dev_verification_link: mail.dev_link } : {}),
-        user: publicUser(user),
       });
     } catch (error) { next(error); }
   });
@@ -123,7 +159,7 @@ export function createApp(options = {}) {
     } catch (error) { next(error); }
   });
 
-  app.post('/api/auth/resend-verification', rateLimit(20), async (req, res, next) => {
+  app.post('/api/auth/resend-verification', rateLimit(5), async (req, res, next) => {
     try {
       const user = commerce.getUserByEmail(req.body?.email || '');
       let mail = null;
@@ -135,7 +171,7 @@ export function createApp(options = {}) {
     } catch (error) { next(error); }
   });
 
-  app.post('/api/auth/forgot-password', rateLimit(20), async (req, res, next) => {
+  app.post('/api/auth/forgot-password', rateLimit(5), async (req, res, next) => {
     try {
       const user = commerce.getUserByEmail(req.body?.email || '');
       let mail = null;
@@ -149,15 +185,13 @@ export function createApp(options = {}) {
 
   app.post('/api/auth/reset-password', rateLimit(50), (req, res, next) => {
     try {
-      if (!req.body?.password || String(req.body.password).length < 6) {
-        throw new AppError(400, 'INVALID_PASSWORD', 'Password must be at least 6 characters.');
-      }
+      validatePassword(req.body?.password);
       const user = commerce.resetPassword(req.body.token, hashPassword(req.body.password));
       res.json({ token: signToken(user), user: publicUser(user), message: 'Password reset. You are logged in.' });
     } catch (error) { next(error); }
   });
 
-  app.post('/api/auth/login', rateLimit(100), (req, res, next) => {
+  app.post('/api/auth/login', rateLimit(5), (req, res, next) => {
     try {
       const user = commerce.getUserByEmail(req.body?.email || '');
       if (!user || !verifyPassword(req.body?.password || '', user.password_hash)) {
@@ -168,6 +202,15 @@ export function createApp(options = {}) {
       }
       res.json({ token: signToken(user), user: publicUser(user) });
     } catch (error) { next(error); }
+  });
+
+  app.post('/api/auth/logout', auth, (req, res) => {
+    commerce.revokeSessions(req.user.id);
+    res.json({ message: 'Logged out. This token has been revoked.' });
+  });
+  app.delete('/api/profile', auth, (req, res) => {
+    commerce.deleteUser(req.user.id);
+    res.json({ message: 'Account deleted.' });
   });
 
   // Required evaluation contract: create a fresh user from a profile and return a bearer token.
@@ -227,10 +270,16 @@ export function createApp(options = {}) {
     try { res.json(commerce.groupMenu(req.params.code, req.query.query || '')); }
     catch (error) { next(error); }
   });
-  app.post('/api/groups/:code/items', rateLimit(200), (req, res, next) => {
+  app.post('/api/groups/:code/items', rateLimit(200), async (req, res, next) => {
     try {
+      let signedInName = '';
+      try {
+        const { verifyToken } = await import('./auth.js');
+        const payload = verifyToken(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+        signedInName = commerce.getUser(payload.sub)?.name || '';
+      } catch { signedInName = ''; }
       const group = commerce.addGroupItem(req.params.code, {
-        guestName: req.body?.guest_name || req.body?.guestName,
+        guestName: req.body?.guest_name || req.body?.guestName || signedInName,
         dishId: req.body?.dish_id || req.body?.dishId,
         quantity: req.body?.quantity ?? 1,
       });
@@ -387,10 +436,16 @@ export function createApp(options = {}) {
 
   app.all('/mcp', auth, mcpHandler(commerce));
 
+  app.use('/api', (req, res) => res.status(404).json({
+    ok: false,
+    error: { code: 'NOT_FOUND', message: 'API route not found.' },
+  }));
+
   const frontendDist = path.join(rootDir, 'frontend', 'dist');
   if (fs.existsSync(frontendDist)) {
     app.use(express.static(frontendDist));
-    app.get(/^(?!\/api\/|\/mcp$).*/, (req, res) => res.sendFile(path.join(frontendDist, 'index.html')));
+    app.get('/', (req, res) => res.sendFile(path.join(frontendDist, 'index.html')));
+    app.use((req, res) => res.status(404).type('html').send('<!doctype html><title>404 — Twiggy Genie</title><h1>404</h1><p>Page not found.</p><p><a href="/">Go to Twiggy Genie</a></p>'));
   } else {
     app.get('/', (req, res) => res.json({ ok: true, message: 'Twiggy Genie API. Build the React app with npm run build.', mcp: '/mcp' }));
   }

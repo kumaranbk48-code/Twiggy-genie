@@ -41,6 +41,7 @@ async function start(options = {}) {
     locationProvider: fakeLocationProvider,
     weatherProvider: async () => ({ temperature_c: 24, code: 61 }),
     agentOptions: { intentParser: fakeIntentParser },
+    allowDemoEmailLinks: true,
     ...options,
   });
   const server = app.listen(0);
@@ -269,7 +270,7 @@ test('location validation, email verification and password reset', async (t) => 
   const signup = await request(base, '/api/auth/signup', {
     method: 'POST',
     body: {
-      name: 'Test User', email: 'test@example.com', password: 'secret1',
+      name: 'Test User', email: 'test@example.com', password: 'secret123',
       address: '12 MG Road', city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 500,
     },
   });
@@ -278,7 +279,7 @@ test('location validation, email verification and password reset', async (t) => 
   assert.ok(signup.data.dev_verification_link);
 
   const blockedLogin = await request(base, '/api/auth/login', {
-    method: 'POST', body: { email: 'test@example.com', password: 'secret1' },
+    method: 'POST', body: { email: 'test@example.com', password: 'secret123' },
   });
   assert.equal(blockedLogin.data.error.code, 'EMAIL_NOT_VERIFIED');
 
@@ -294,7 +295,7 @@ test('location validation, email verification and password reset', async (t) => 
   });
   const resetToken = new URL(forgot.data.dev_reset_link).searchParams.get('reset');
   const reset = await request(base, '/api/auth/reset-password', {
-    method: 'POST', body: { token: resetToken, password: 'secret2' },
+    method: 'POST', body: { token: resetToken, password: 'secret456' },
   });
   assert.ok(reset.data.token);
 
@@ -341,4 +342,81 @@ test('group orders and weather/time suggestions', async (t) => {
 
   const imported = await request(base, `/api/groups/${code}/import`, { method: 'POST', token, body: {} });
   assert.equal(imported.data.cart.item_count, 2);
+});
+
+test('production auth does not leak links, enumerate emails, or accept weak passwords', async (t) => {
+  const { server, base } = await start({ allowDemoEmailLinks: false });
+  t.after(() => server.close());
+
+  const weak = await request(base, '/api/auth/signup', {
+    method: 'POST',
+    body: { name: 'Weak', email: 'weak@example.com', password: '123456', city: 'Bengaluru' },
+  });
+  assert.equal(weak.status, 400);
+
+  const signup = await request(base, '/api/auth/signup', {
+    method: 'POST',
+    body: { name: 'Secure', email: 'secure@example.com', password: 'secret123', city: 'Bengaluru' },
+  });
+  assert.equal(signup.status, 201);
+  assert.equal(signup.data.dev_verification_link, undefined);
+  assert.equal(signup.data.user, undefined);
+
+  const duplicate = await request(base, '/api/auth/signup', {
+    method: 'POST',
+    body: { name: 'Secure', email: 'secure@example.com', password: 'secret123', city: 'Bengaluru' },
+  });
+  assert.equal(duplicate.status, 201);
+  assert.equal(duplicate.data.message, signup.data.message);
+
+  const forgot = await request(base, '/api/auth/forgot-password', {
+    method: 'POST', body: { email: 'secure@example.com' },
+  });
+  assert.equal(forgot.data.dev_reset_link, undefined);
+
+  for (let i = 0; i < 5; i += 1) {
+    await request(base, '/api/auth/login', {
+      method: 'POST', body: { email: 'secure@example.com', password: 'wrong123' },
+    });
+  }
+  const throttled = await request(base, '/api/auth/login', {
+    method: 'POST', body: { email: 'secure@example.com', password: 'wrong123' },
+  });
+  assert.equal(throttled.status, 429);
+
+  const health = await fetch(`${base}/api/health`);
+  assert.deepEqual(await health.json(), { ok: true });
+  assert.ok(health.headers.get('content-security-policy'));
+  assert.equal(health.headers.get('x-powered-by'), null);
+
+  const missingApi = await request(base, '/api/definitely-not-a-page');
+  assert.equal(missingApi.status, 404);
+  assert.equal(missingApi.data.error.code, 'NOT_FOUND');
+});
+
+test('logout revokes token and unsafe cart items warn after profile change', async (t) => {
+  const { server, base } = await start();
+  t.after(() => server.close());
+  const token = await evalToken(base, { budget: 1000, allergens: [] });
+
+  const menuSearch = await request(base, '/api/restaurants?query=dabeli&open_only=true', { token });
+  const dish = menuSearch.data.restaurants.flatMap((r) => r.matching_dishes).find((d) => d.allergens.includes('peanut'));
+  assert.ok(dish, 'expected a peanut dish in dataset');
+  const added = await request(base, '/api/cart/items', {
+    method: 'POST', token, body: { dish_id: dish.id, quantity: 1 },
+  });
+  assert.equal(added.data.cart.items.length, 1);
+
+  await request(base, '/api/profile', {
+    method: 'PATCH', token, body: { allergens: ['peanut'] },
+  });
+  const cart = await request(base, '/api/cart', { token });
+  assert.equal(cart.data.cart.can_order, false);
+  assert.match(cart.data.cart.warnings.join(' '), /not safe.*peanut/i);
+  assert.equal(cart.data.cart.items[0].dish.safe_for_user, false);
+
+  const logout = await request(base, '/api/auth/logout', { method: 'POST', token, body: {} });
+  assert.equal(logout.status, 200);
+  const profile = await request(base, '/api/profile', { token });
+  assert.equal(profile.status, 401);
 });

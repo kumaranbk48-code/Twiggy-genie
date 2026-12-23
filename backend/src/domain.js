@@ -29,6 +29,7 @@ const ALLERGEN_ALIASES = {
   shellfish: 'shellfish', prawn: 'shellfish', prawns: 'shellfish', shrimp: 'shellfish', crab: 'shellfish',
   tree_nut: 'tree_nut', tree_nuts: 'tree_nut', nut: 'tree_nut', nuts: 'tree_nut',
   almond: 'tree_nut', almonds: 'tree_nut', cashew: 'tree_nut', cashews: 'tree_nut', walnut: 'tree_nut', walnuts: 'tree_nut',
+  onion: 'onion', onions: 'onion', garlic: 'garlic',
 };
 
 export function normalizeDiet(value = 'veg') {
@@ -63,6 +64,8 @@ export function inferredAllergens(dishName) {
   if (/\b(almond|cashew|walnut)\b/.test(name)) found.push('tree_nut');
   if (/\b(soy|soya|tofu)\b/.test(name)) found.push('soy');
   if (/\b(paneer|cheese|butter|milk|curd|cream)\b/.test(name)) found.push('dairy');
+  if (/\bonion\b/.test(name)) found.push('onion');
+  if (/\bgarlic\b/.test(name)) found.push('garlic');
   return found;
 }
 
@@ -136,6 +139,7 @@ export function publicUser(user) {
     allergens: user.allergens || [],
     budget: user.budget,
     email_verified: Boolean(user.email_verified),
+    phone: user.phone || '',
   };
 }
 
@@ -146,7 +150,7 @@ export class Commerce {
     this.simulationSpeed = options.simulationSpeed ?? Number(process.env.ORDER_SIMULATION_SPEED || 20);
   }
 
-  createUser({ name, email, passwordHash, address = '', city = 'Bengaluru', lat = null, lng = null, diet = 'veg', allergens = [], budget = 500, emailVerified = false }) {
+  createUser({ name, email, passwordHash, address = '', city = 'Bengaluru', lat = null, lng = null, diet = 'veg', allergens = [], budget = 500, emailVerified = false, phone = '' }) {
     const user = {
       id: `USR-${crypto.randomUUID().slice(0, 8)}`,
       name: String(name || 'Twiggy user').trim(),
@@ -158,12 +162,13 @@ export class Commerce {
       diet: normalizeDiet(diet),
       allergens: normalizeAllergens(allergens),
       budget: Math.max(0, Math.round(Number(budget) || 500)),
+      phone: String(phone || '').trim(),
     };
     try {
       this.db.prepare(`
-        INSERT INTO users (id, name, email, password_hash, address, city, lat, lng, diet, allergens_json, budget, email_verified, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(user.id, user.name, user.email, passwordHash, user.address, user.city, user.lat, user.lng, user.diet, JSON.stringify(user.allergens), user.budget, emailVerified ? 1 : 0, new Date().toISOString());
+        INSERT INTO users (id, name, email, password_hash, address, city, lat, lng, diet, allergens_json, budget, email_verified, created_at, phone)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(user.id, user.name, user.email, passwordHash, user.address, user.city, user.lat, user.lng, user.diet, JSON.stringify(user.allergens), user.budget, emailVerified ? 1 : 0, new Date().toISOString(), user.phone);
     } catch (error) {
       if (String(error.message).includes('UNIQUE')) throw new AppError(409, 'EMAIL_EXISTS', 'An account with this email already exists.');
       throw error;
@@ -217,6 +222,34 @@ export class Commerce {
     return this.getUser(user.id);
   }
 
+  revokeSessions(userId) {
+    this.db.prepare('UPDATE users SET token_version=token_version+1 WHERE id=?').run(userId);
+    return this.getUser(userId);
+  }
+
+  deleteUser(userId) {
+    this.db.exec('BEGIN');
+    try {
+      const orders = this.db.prepare('SELECT id FROM orders WHERE user_id=?').all(userId);
+      for (const order of orders) this.db.prepare('DELETE FROM order_items WHERE order_id=?').run(order.id);
+      this.db.prepare('DELETE FROM orders WHERE user_id=?').run(userId);
+      this.db.prepare('DELETE FROM cart_items WHERE user_id=?').run(userId);
+      this.db.prepare('DELETE FROM carts WHERE user_id=?').run(userId);
+      this.db.prepare('DELETE FROM confirmations WHERE user_id=?').run(userId);
+      this.db.prepare('DELETE FROM chat_state WHERE user_id=?').run(userId);
+      const groups = this.db.prepare('SELECT code FROM group_orders WHERE host_user_id=?').all(userId);
+      for (const group of groups) {
+        this.db.prepare('DELETE FROM group_items WHERE group_code=?').run(group.code);
+        this.db.prepare('DELETE FROM group_orders WHERE code=?').run(group.code);
+      }
+      this.db.prepare('DELETE FROM users WHERE id=?').run(userId);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   updateProfile(userId, patch) {
     const current = this.getUser(userId);
     if (!current) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
@@ -229,10 +262,11 @@ export class Commerce {
       diet: normalizeDiet(patch.diet ?? current.diet),
       allergens: normalizeAllergens(patch.allergens ?? current.allergens),
       budget: Math.max(0, Math.round(Number(patch.budget ?? current.budget))),
+      phone: patch.phone ?? current.phone ?? '',
     };
     this.db.prepare(`
-      UPDATE users SET name=?, address=?, city=?, lat=?, lng=?, diet=?, allergens_json=?, budget=? WHERE id=?
-    `).run(next.name, next.address, next.city, next.lat, next.lng, next.diet, JSON.stringify(next.allergens), next.budget, userId);
+      UPDATE users SET name=?, address=?, city=?, lat=?, lng=?, diet=?, allergens_json=?, budget=?, phone=? WHERE id=?
+    `).run(next.name, next.address, next.city, next.lat, next.lng, next.diet, JSON.stringify(next.allergens), next.budget, next.phone, userId);
     this.invalidateConfirmations(userId);
     return this.getUser(userId);
   }
@@ -467,6 +501,11 @@ export class Commerce {
     const fee = deliveryFee(subtotal, travel.distance_km);
     const total = subtotal + fee;
     const warnings = [];
+    for (const item of items) {
+      if (!item.dish.safe_for_user) {
+        warnings.push(`${item.dish.name} is not safe for your current profile: ${item.dish.safety_reasons.join('; ')}. Remove it before ordering.`);
+      }
+    }
     if (total > 2000) warnings.push('Total is above ₹2,000 and needs an extra confirmation.');
     if (user.budget && total > user.budget) warnings.push(`Total is above your saved budget of ₹${user.budget}.`);
     if (restaurant && !restaurant.is_open) warnings.push('This restaurant is now closed.');
@@ -482,6 +521,7 @@ export class Commerce {
       eta_minutes: items.length ? Math.max(...rows.map((row) => row.prep_minutes)) + travel.travel_minutes : null,
       warnings,
       requires_extra_confirmation: total > 2000 || Boolean(user.budget && total > user.budget),
+      can_order: items.length > 0 && items.every((item) => item.dish.safe_for_user) && Boolean(restaurant?.is_open),
     };
   }
 
@@ -669,6 +709,7 @@ export class Commerce {
       status: group.status,
       expires_at: group.expires_at,
       host_name: host?.name,
+      host_user_id: group.host_user_id,
       city: host?.city,
       safety_applied: { diet: host?.diet, allergens: host?.allergens || [] },
       restaurant: restaurant ? this.formatRestaurant(host, restaurant, []) : null,

@@ -9,6 +9,10 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 24
+      - key: NODE_ENV
+        value: production
+      - key: ALLOW_DEMO_EMAIL_LINKS
+        value: 'false'
       - key: AUTH_SECRET
         generateValue: true
       - key: ORDER_SIMULATION_SPEED

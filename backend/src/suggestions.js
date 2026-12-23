@@ -24,14 +24,18 @@ export async function getSuggestions(user, provider) {
     if (provider) {
       weather = await provider(location);
     } else {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lng}&current=temperature_2m,weather_code&timezone=Asia%2FKolkata`;
-      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-      if (response.ok) {
-        const data = await response.json();
-        weather = {
-          temperature_c: data.current?.temperature_2m,
-          code: data.current?.weather_code,
-        };
+      const locations = [location, CITY_CENTERS[user.city] || CITY_CENTERS.Bengaluru];
+      for (const loc of locations) {
+        if (!Number.isFinite(loc.lat) || !Number.isFinite(loc.lng)) continue;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lng}&current=temperature_2m,weather_code&timezone=Asia%2FKolkata`;
+        const response = await fetch(url, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+        if (response?.ok) {
+          const data = await response.json();
+          if (data.current) {
+            weather = { temperature_c: data.current.temperature_2m, code: data.current.weather_code };
+            break;
+          }
+        }
       }
     }
   } catch {

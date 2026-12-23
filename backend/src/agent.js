@@ -37,10 +37,32 @@ function cartSummary(cart) {
 
 function candidateScore(dish, intent) {
   let score = dish.rating * 10 - dish.eta_minutes * 0.15 - dish.price * 0.01;
-  if (intent.query && dish.name.toLowerCase().includes(intent.query.toLowerCase())) score += 25;
+  const dishName = dish.name.toLowerCase();
+  const cuisine = String(dish.cuisine || '').toLowerCase();
+  const query = String(intent.query || '').toLowerCase().trim();
+  if (query && dishName.includes(query)) score += 120;
+  for (const word of query.split(/\s+/).filter((word) => word.length > 2)) {
+    if (dishName.includes(word)) score += 35;
+    if (cuisine.includes(word)) score += 15;
+  }
+  if (intent.cuisine && cuisine.includes(String(intent.cuisine).toLowerCase())) score += 30;
+  const wantsDessert = /dessert|sweet|rasmalai|gulab|ice cream|cake/.test(query) || intent.cuisine === 'Desserts';
+  if (!wantsDessert && (cuisine.includes('dessert') || /rasmalai|gulab jamun|ice cream|cake|brownie|kulfi/.test(dishName))) score -= 90;
   if (intent.min_spice && dish.spice_level >= intent.min_spice) score += 8;
   if (intent.max_spice !== null && intent.max_spice !== undefined && dish.spice_level <= intent.max_spice) score += 5;
   return score;
+}
+
+function constraintNote(user, intent) {
+  const notes = [];
+  const diet = intent.diet || user.diet;
+  if (diet) notes.push(`diet: ${diet}`);
+  const allergens = [...new Set([...(user.allergens || []), ...(intent.extra_allergens || [])])];
+  if (allergens.length) notes.push(`avoiding ${allergens.join(', ')}`);
+  if (intent.budget) notes.push(`budget ${money(intent.budget)}`);
+  else if (user.budget) notes.push(`saved budget ${money(user.budget)}`);
+  if (intent.max_eta_minutes) notes.push(`ETA within ${intent.max_eta_minutes} min`);
+  return notes.length ? `Checked your constraints (${notes.join('; ')}).` : '';
 }
 
 export class GenieAgent {
@@ -90,6 +112,14 @@ export class GenieAgent {
       } catch (error) {
         const { cart } = await tools.call('view_cart');
         return this.result(error.message, cart, tools, { error_code: error.code || 'LLM_ERROR' });
+      }
+
+      // "add medu vada" names a new dish; it is not a quantity edit.
+      if (intent.action === 'edit_cart' && intent.query && ['add_one', 'set_quantity'].includes(intent.edit_type)) {
+        const cartNow = this.commerce.viewCart(user);
+        const queryWords = intent.query.toLowerCase().split(/\s+/).filter((word) => word.length > 2);
+        const alreadyInCart = cartNow.items.some((item) => queryWords.every((word) => item.dish.name.toLowerCase().includes(word)));
+        if (!alreadyInCart) intent = { ...intent, action: 'order', edit_type: null };
       }
 
       let result;
@@ -157,7 +187,8 @@ export class GenieAgent {
     const { cart } = await tools.call('view_cart');
     if (!orderId) return this.result('You do not have an order to track yet.', cart, tools);
     const { order } = await tools.call('track_order', { order_id: orderId });
-    return this.result(`Order ${order.id} from ${order.restaurant.name} is ${order.status.replaceAll('_', ' ')}. Total ${money(order.total)}, ETA about ${order.eta_minutes} min.`, cart, tools, { order });
+    const eta = ['DELIVERED', 'CANCELLED'].includes(order.status) ? '' : `, ETA about ${order.eta_minutes} min`;
+    return this.result(`Order ${order.id} from ${order.restaurant.name} is ${order.status.replaceAll('_', ' ')}. Total ${money(order.total)}${eta}.`, cart, tools, { order });
   }
 
   async cancel(user, intent, tools) {
@@ -304,11 +335,21 @@ export class GenieAgent {
       await tools.call('remove_from_cart', { dish_id: item.dish.id });
       ({ cart } = await tools.call('add_to_cart', { dish_id: alternative.id, quantity: item.quantity }));
       state.last_dish_id = alternative.id;
-      return this.previewAndAsk(user, state, tools, `Swapped ${item.dish.name} for ${alternative.name} (spice ${alternative.spice_level}/5):`);
+      try {
+        return await this.previewAndAsk(user, state, tools, `Swapped ${item.dish.name} for ${alternative.name} (spice ${alternative.spice_level}/5):`);
+      } catch (error) {
+        const fresh = await tools.call('view_cart');
+        return this.result(`${error.message} Your cart panel has been refreshed from the server.`, fresh.cart, tools);
+      }
     }
 
     state.last_dish_id = item.dish.id;
-    return this.previewAndAsk(user, state, tools, 'Updated cart preview:');
+    try {
+      return await this.previewAndAsk(user, state, tools, 'Updated cart preview:');
+    } catch (error) {
+      const fresh = await tools.call('view_cart');
+      return this.result(`${error.message} Your cart panel has been refreshed from the server.`, fresh.cart, tools);
+    }
   }
 
   async candidatesFromRestaurant(user, intent, tools) {
@@ -387,7 +428,7 @@ export class GenieAgent {
     state.pending_substitution = { intent, dish, note };
     this.commerce.saveChatState(user.id, state);
     return this.result(
-      `${note}\nClosest safe alternative: ${intent.quantity} × ${dish.name} from ${dish.restaurant_name} — ${money(dish.price * intent.quantity)} before delivery, ETA about ${dish.eta_minutes} min.\nShall I add this alternative instead? Reply yes or no.`,
+      `${note}\n${constraintNote(user, intent)}\nClosest safe alternative: ${intent.quantity} × ${dish.name} from ${dish.restaurant_name} — ${money(dish.price * intent.quantity)} before delivery, ETA about ${dish.eta_minutes} min.\nShall I add this alternative instead? Reply yes or no.`,
       cart,
       tools,
       { needs_substitution_confirmation: true, substitution_dish: dish },
@@ -469,10 +510,8 @@ export class GenieAgent {
       for (const fallback of fallbacks) {
         candidates = await this.searchCandidates(user, intent, tools, fallback);
         if (candidates.length) {
-          if (fallback.note) {
-            note = fallback.note;
-            substitutionRequired = true;
-          }
+          substitutionRequired = true;
+          note = fallback.note || note || `I found ${candidates.length} safe alternative(s) that match your constraints:`;
           break;
         }
       }
@@ -480,17 +519,25 @@ export class GenieAgent {
     if (!candidates.length) {
       const { cart } = await tools.call('view_cart');
       return this.result(
-        'I could not find a safe open option matching all of that. Want me to relax the budget/ETA, or try another cuisine?',
+        `I could not find a safe open option matching all of that. ${constraintNote(user, intent)} Want me to relax the budget/ETA, or try another cuisine?`,
         cart,
         tools,
         { asks_clarifying_question: true },
       );
     }
 
+    candidates = this.sortCandidates(user, intent, candidates);
+    if (!substitutionRequired && intent.query) {
+      const queryWords = intent.query.toLowerCase().split(/\s+/).filter((word) => word.length > 2);
+      const exact = candidates.some((dish) => queryWords.every((word) => dish.name.toLowerCase().includes(word)));
+      if (!exact) {
+        substitutionRequired = true;
+        note = `I could not find exact “${intent.query}” safely in ${user.city}. ${constraintNote(user, intent)}`;
+      }
+    }
     if (substitutionRequired) {
       return this.askBeforeSubstitution(user, intent, state, tools, candidates, note);
     }
-    candidates = this.sortCandidates(user, intent, candidates);
 
     // Try candidates until the real preview total (including delivery) fits.
     for (const dish of candidates.slice(0, 12)) {
@@ -523,7 +570,7 @@ export class GenieAgent {
         ? 'This is above ₹2,000. Please confirm again — shall I place it?'
         : 'Shall I place this order? Reply yes to confirm.';
       return this.result(
-        `${note ? `${note}\n` : ''}I found a safe option:\n${cartSummary(preview.cart)}${warnings}\n${question}`,
+        `${note ? `${note}\n` : ''}${constraintNote(user, intent)}\nI found a safe option:\n${cartSummary(preview.cart)}${warnings}\n${question}`,
         preview.cart,
         tools,
         { needs_confirmation: true, preview_total: preview.total, confirmation_id: preview.confirmation_id },

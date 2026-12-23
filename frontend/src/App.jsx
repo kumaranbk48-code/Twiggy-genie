@@ -107,15 +107,20 @@ function AuthForm({ onAuth }) {
   const verifyToken = params.get('verify');
   const [mode, setMode] = useState(resetToken ? 'reset' : 'signup');
   const [form, setForm] = useState({
-    name: '', email: '', password: '', address: '', city: 'Bengaluru', lat: null, lng: null,
+    name: '', email: '', password: '', confirmPassword: '', phone: '', address: '', city: 'Bengaluru', lat: null, lng: null,
     diet: 'veg', allergens: '', budget: 500,
   });
   const [message, setMessage] = useState('');
   const [devLink, setDevLink] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [consent, setConsent] = useState(false);
 
   useEffect(() => {
+    // Strip account tokens from the URL/history immediately.
+    if (verifyToken || resetToken) window.history.replaceState({}, '', window.location.pathname);
     if (!verifyToken) return;
     setBusy(true);
     api('/api/auth/verify-email', null, { method: 'POST', body: JSON.stringify({ token: verifyToken }) })
@@ -130,6 +135,16 @@ function AuthForm({ onAuth }) {
     setError('');
     setMessage('');
     setDevLink('');
+    const errors = {};
+    if (mode === 'signup' && !form.name.trim()) errors.name = 'Name is required.';
+    if (mode !== 'reset' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.email = 'Enter a valid email address.';
+    if (mode !== 'forgot' && (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/[0-9]/.test(form.password))) {
+      errors.password = 'Use at least 8 characters with a letter and a number.';
+    }
+    if ((mode === 'signup' || mode === 'reset') && form.password !== form.confirmPassword) errors.confirmPassword = 'Passwords do not match.';
+    if (mode === 'signup' && !consent) errors.consent = 'Please accept the terms and privacy notice.';
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) { setBusy(false); return; }
     try {
       if (mode === 'signup') {
         const data = await api('/api/auth/signup', null, {
@@ -169,11 +184,13 @@ function AuthForm({ onAuth }) {
   }
 
   async function resendVerification() {
-    const data = await api('/api/auth/resend-verification', null, {
-      method: 'POST', body: JSON.stringify({ email: form.email }),
-    });
-    setMessage(data.message);
-    setDevLink(data.dev_verification_link || '');
+    try {
+      const data = await api('/api/auth/resend-verification', null, {
+        method: 'POST', body: JSON.stringify({ email: form.email }),
+      });
+      setMessage(data.message);
+      setDevLink(data.dev_verification_link || '');
+    } catch (err) { setError(err.message); }
   }
 
   const field = (name) => ({
@@ -199,13 +216,23 @@ function AuthForm({ onAuth }) {
           <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => setMode('signup')}>Sign up</button>
           <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Log in</button>
         </div>
-        {mode === 'signup' && <label>Name<input required {...field('name')} placeholder="Bharath" /></label>}
-        {mode !== 'reset' && <label>Email<input required type="email" {...field('email')} placeholder="you@example.com" /></label>}
+        {mode === 'signup' && <label>Name<input id="name" name="name" autoComplete="name" required {...field('name')} placeholder="Bharath" />{fieldErrors.name && <small className="error">{fieldErrors.name}</small>}</label>}
+        {mode !== 'reset' && <label>Email<input id="email" name="email" autoComplete="email" required type="email" {...field('email')} placeholder="you@example.com" />{fieldErrors.email && <small className="error">{fieldErrors.email}</small>}</label>}
+        {mode === 'signup' && <label>Phone (optional)<input id="phone" name="phone" autoComplete="tel" type="tel" {...field('phone')} placeholder="+91…" /></label>}
         {mode !== 'forgot' && (
           <label>{mode === 'reset' ? 'New password' : 'Password'}
-            <input required type="password" minLength="6" {...field('password')} placeholder="At least 6 characters" />
+            <input id="password" name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required type={showPassword ? 'text' : 'password'} minLength="8" {...field('password')} placeholder="At least 8 characters, letter + number" />
+            {fieldErrors.password && <small className="error">{fieldErrors.password}</small>}
           </label>
         )}
+        {(mode === 'signup' || mode === 'reset') && (
+          <label>Confirm password
+            <input id="confirm-password" name="confirmPassword" autoComplete="new-password" required type={showPassword ? 'text' : 'password'} {...field('confirmPassword')} placeholder="Repeat password" />
+            {fieldErrors.confirmPassword && <small className="error">{fieldErrors.confirmPassword}</small>}
+          </label>
+        )}
+        {mode !== 'forgot' && <label className="check-row"><input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} /> Show password</label>}
+        {mode === 'signup' && <label className="check-row"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> I agree to the terms and privacy notice.{fieldErrors.consent && <small className="error">{fieldErrors.consent}</small>}</label>}
         {mode === 'signup' && (
           <>
             <LocationField value={form} onChange={setForm} />
@@ -252,7 +279,7 @@ function ToolTrace({ tools }) {
   );
 }
 
-function CartPanel({ cart, token, onCart, onSend, needsConfirmation }) {
+function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmationLabel }) {
   async function changeQuantity(item, quantity) {
     const data = await api(`/api/cart/items/${item.dish.id}`, token, {
       method: 'PATCH', body: JSON.stringify({ quantity }),
@@ -271,7 +298,8 @@ function CartPanel({ cart, token, onCart, onSend, needsConfirmation }) {
           <p className="restaurant-name">{cart.restaurant?.name} • {cart.restaurant?.status_label} • {cart.eta_minutes} min</p>
           {cart.items.map((item) => (
             <div className="cart-item" key={item.dish.id}>
-              <div><strong>{item.dish.name}</strong><small>{money(item.dish.price)} • spice {item.dish.spice_level}/5 • {item.dish.veg_type}</small></div>
+              <div><strong>{item.dish.name}</strong><small>{money(item.dish.price)} • spice {item.dish.spice_level}/5 • {item.dish.veg_type}</small>
+              {!item.dish.safe_for_user && <small className="error">Not safe: {item.dish.safety_reasons.join('; ')}</small>}</div>
               <div className="qty">
                 <button onClick={() => changeQuantity(item, item.quantity - 1)}>−</button><span>{item.quantity}</span>
                 <button onClick={() => changeQuantity(item, item.quantity + 1)}>+</button>
@@ -285,17 +313,17 @@ function CartPanel({ cart, token, onCart, onSend, needsConfirmation }) {
             <span className="grand">Total <b>{money(cart.total)}</b></span>
           </div>
           {cart.warnings?.map((warning) => <p className="warning" key={warning}>⚠️ {warning}</p>)}
-          {needsConfirmation && <button className="primary" onClick={() => onSend('yes')}>Yes, place this order</button>}
+          {needsConfirmation && cart.can_order !== false && <button className="primary" onClick={() => onSend('yes')}>{confirmationLabel || 'Yes, place this order'}</button>}
         </>
       )}
     </aside>
   );
 }
 
-function ProfilePanel({ user, token, onUser }) {
+function ProfilePanel({ user, token, onUser, onCart, tokenForCart }) {
   const [form, setForm] = useState({
     address: user.address || '', city: user.city, lat: user.lat, lng: user.lng, diet: user.diet,
-    allergens: (user.allergens || []).join(', '), budget: user.budget,
+    allergens: (user.allergens || []).join(', '), budget: user.budget, phone: user.phone || '',
   });
   const [saved, setSaved] = useState(false);
   async function save(event) {
@@ -309,6 +337,10 @@ function ProfilePanel({ user, token, onUser }) {
     });
     localStorage.setItem('twiggy_user', JSON.stringify(data.user));
     onUser(data.user);
+    if (onCart && tokenForCart) {
+      const cartData = await api('/api/cart', tokenForCart).catch(() => null);
+      if (cartData) onCart(cartData.cart);
+    }
     setSaved(true);
   }
   const field = (name) => ({
@@ -329,6 +361,7 @@ function ProfilePanel({ user, token, onUser }) {
         </div>
         <label>Allergens<input {...field('allergens')} placeholder="peanut, dairy" /></label>
         <label>Budget (₹)<input type="number" min="0" {...field('budget')} /></label>
+        <label>Phone<input type="tel" autoComplete="tel" {...field('phone')} placeholder="+91…" /></label>
         <button className="primary">{saved ? 'Saved ✓' : 'Save profile'}</button>
       </form>
     </details>
@@ -356,11 +389,11 @@ function SuggestionsPanel({ token, onSend }) {
   );
 }
 
-function GroupPanel({ token, initialCode, onCart }) {
+function GroupPanel({ token, initialCode, onCart, user }) {
   const [code, setCode] = useState(initialCode || '');
   const [group, setGroup] = useState(null);
   const [shareUrl, setShareUrl] = useState('');
-  const [guestName, setGuestName] = useState('');
+  const [guestName, setGuestName] = useState(user?.name || '');
   const [query, setQuery] = useState('');
   const [dishes, setDishes] = useState([]);
   const [message, setMessage] = useState('');
@@ -388,20 +421,24 @@ function GroupPanel({ token, initialCode, onCart }) {
     try {
       const data = await api(`/api/groups/${code}/items`, token, {
         method: 'POST',
-        body: JSON.stringify({ guest_name: guestName || 'Guest', dish_id: dish.id, quantity: 1 }),
+        body: JSON.stringify({ guest_name: guestName || user?.name || 'Guest', dish_id: dish.id, quantity: 1 }),
       });
       setGroup(data.group);
-      setMessage(`${dish.name} added for ${guestName || 'Guest'}.`);
+      setMessage(`${dish.name} added for ${guestName || user?.name || 'Guest'}.`);
     } catch (error) {
       setMessage(error.message);
     }
   }
 
   async function importGroup() {
-    const data = await api(`/api/groups/${code}/import`, token, { method: 'POST', body: '{}' });
-    setGroup(data.group);
-    onCart?.(data.cart);
-    setMessage('Group items imported to your cart. Ask Genie to preview the order.');
+    try {
+      const data = await api(`/api/groups/${code}/import`, token, { method: 'POST', body: '{}' });
+      setGroup(data.group);
+      onCart?.(data.cart);
+      setMessage('Group items imported to your cart. Ask Genie to preview the order.');
+    } catch (error) {
+      setMessage(error.message);
+    }
   }
 
   return (
@@ -438,7 +475,7 @@ function GroupPanel({ token, initialCode, onCart }) {
           <p><strong>Subtotal:</strong> {money(group.subtotal)}</p>
           <div className="group-actions">
             <button onClick={() => load()}>Refresh</button>
-            {token && <button className="primary" onClick={importGroup}>Import to host cart</button>}
+            {token && user && group.host_user_id === user.id && <button className="primary" onClick={importGroup}>Import to host cart</button>}
           </div>
         </>
       )}
@@ -452,13 +489,19 @@ export default function App() {
   const initialGroupCode = params.get('group') || '';
   const [token, setToken] = useState(() => localStorage.getItem('twiggy_token') || '');
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('twiggy_user') || 'null'));
-  const [messages, setMessages] = useState([
-    { role: 'assistant', text: 'Hi! Tell me what you feel like eating. I’ll check your diet/allergens, show a cart preview, and wait for your yes.', tools: [] },
-  ]);
+  const [messages, setMessages] = useState(() => {
+    try {
+      const savedUser = JSON.parse(localStorage.getItem('twiggy_user') || 'null');
+      const saved = savedUser ? JSON.parse(localStorage.getItem(`twiggy_chat_${savedUser.id}`) || 'null') : null;
+      if (Array.isArray(saved) && saved.length) return saved;
+    } catch { /* start fresh */ }
+    return [{ role: 'assistant', text: 'Hi! Tell me what you feel like eating. I’ll check your diet/allergens, show a cart preview, and wait for your yes.', tools: [] }];
+  });
   const [input, setInput] = useState('');
   const [cart, setCart] = useState(null);
   const [order, setOrder] = useState(null);
-  const [needsConfirmation, setNeedsConfirmation] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState(() => localStorage.getItem('twiggy_needs_confirmation') === 'true');
+  const [confirmationLabel, setConfirmationLabel] = useState('Yes, place this order');
   const [busy, setBusy] = useState(false);
   const [speak, setSpeak] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -477,8 +520,10 @@ export default function App() {
     setUser(nextUser);
   }
 
-  function logout() {
+  async function logout() {
+    if (token) await api('/api/auth/logout', token, { method: 'POST', body: '{}' }).catch(() => null);
     localStorage.removeItem('twiggy_token');
+    localStorage.removeItem('twiggy_needs_confirmation');
     localStorage.removeItem('twiggy_user');
     setToken('');
     setUser(null);
@@ -494,7 +539,12 @@ export default function App() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (user?.id) localStorage.setItem(`twiggy_chat_${user.id}`, JSON.stringify(messages.slice(-50)));
+  }, [messages, user?.id]);
+
+  useEffect(() => {
+    localStorage.setItem('twiggy_needs_confirmation', String(needsConfirmation));
+  }, [needsConfirmation]);
 
   // G3: live order status is pushed into the chat over SSE.
   useEffect(() => {
@@ -566,6 +616,7 @@ export default function App() {
     setVoiceText('');
     setBusy(true);
     setNeedsConfirmation(false);
+    setConfirmationLabel('Yes, place this order');
     setMessages((old) => [...old, { role: 'user', text, tools: [] }, { role: 'assistant', text: '', tools: [] }]);
     try {
       const response = await fetch('/api/chat/stream', {
@@ -614,6 +665,7 @@ export default function App() {
           setOrder(finalResult.order);
         }
         setNeedsConfirmation(finalResult.needs_confirmation || finalResult.needs_substitution_confirmation);
+        if (/fresh preview|cart changed|expired/i.test(finalResult.reply)) setConfirmationLabel('Yes, place this updated order');
         if (speak) speakReply(finalResult.reply);
       }
     } catch (error) {
@@ -622,6 +674,8 @@ export default function App() {
         copy[copy.length - 1] = { ...copy[copy.length - 1], text: error.message };
         return copy;
       });
+      const fresh = await api('/api/cart', token).catch(() => null);
+      if (fresh) setCart(fresh.cart);
     } finally {
       setBusy(false);
     }
@@ -744,22 +798,28 @@ export default function App() {
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Try: make it two / swap for something less spicy" />
             <label className="speak-toggle"><input type="checkbox" checked={speak} onChange={(event) => setSpeak(event.target.checked)} /> Speak</label>
             {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}>Stop voice</button>}
-            <button className="primary" disabled={busy}>{busy ? '…' : 'Send'}</button>
+            <button className="primary" disabled={busy || !input.trim()} title={!input.trim() ? 'Type a message first' : 'Send'}>{busy ? '…' : 'Send'}</button>
           </form>
         </div>
 
         <div className="side-column">
-          <CartPanel cart={cart} token={token} onCart={setCart} onSend={send} needsConfirmation={needsConfirmation} />
+          <CartPanel cart={cart} token={token} onCart={setCart} onSend={send} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} />
           <SuggestionsPanel token={token} onSend={send} />
-          <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} />
-          <ProfilePanel user={user} token={token} onUser={setUser} />
+          <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} user={user} />
+          <ProfilePanel user={user} token={token} onUser={setUser} onCart={setCart} tokenForCart={token} />
           {order && (
             <aside className="card order-panel">
               <h2>Latest order</h2>
               <p><strong>{order.id}</strong> • {order.restaurant?.name}</p>
               <div className="status-pill">{order.status.replaceAll('_', ' ')}</div>
               <p>{order.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</p>
-              <p>Total {money(order.total)} • ETA {order.eta_minutes} min</p>
+              <p>Total {money(order.total)}{['DELIVERED', 'CANCELLED'].includes(order.status) ? '' : ` • ETA ${order.eta_minutes} min`}</p>
+              {order.can_cancel && <button onClick={async () => {
+                try {
+                  const data = await api(`/api/orders/${order.id}/cancel`, token, { method: 'POST', body: '{}' });
+                  setOrder(data.order);
+                } catch (error) { alert(error.message); }
+              }}>Cancel order</button>}
             </aside>
           )}
         </div>

@@ -155,6 +155,7 @@ function migrateUsers(db) {
     reset_token_hash: 'TEXT',
     reset_expires_at: 'TEXT',
     token_version: 'INTEGER NOT NULL DEFAULT 0',
+    phone: "TEXT NOT NULL DEFAULT ''",
   };
   for (const [name, type] of Object.entries(additions)) {
     if (!columns.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${type}`);

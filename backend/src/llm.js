@@ -63,6 +63,8 @@ Current cart/context: ${JSON.stringify(context)}.
 Rules:
 - Understand English and Hinglish.
 - "for two" means quantity 2. "make it two" is edit_cart/set_quantity.
+- "add <dish name>" is action=order with query=<dish name>, never edit_cart. edit_cart/add_one is only for "add one more" / "one more" with no new dish named.
+- "no onion" / "without onion" means extra_allergens includes "onion". "no garlic" means extra_allergens includes "garlic".
 - "swap/replace/change ... less spicy/cheaper" is edit_cart/swap.
 - Vague requests like "something nice" must be action=clarify with one short clarifying_question.
 - A named restaurant plus "whatever they recommend", "chef's choice", or similar is action=order with restaurant_name set and query=null. Do not clarify; backend code chooses a safe dish and previews it.

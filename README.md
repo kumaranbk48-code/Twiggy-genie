@@ -59,7 +59,7 @@ Authorization: Bearer <token>
 
 Normal users sign up in the React app, verify email, then log in. Password reset is supported.
 Address can be validated manually or filled with the browser location permission button.
-For real email delivery set `RESEND_API_KEY` and `EMAIL_FROM`; local demo mode returns a dev verification/reset link.
+For real email delivery set `RESEND_API_KEY` and `EMAIL_FROM`; demo links are shown only when ALLOW_DEMO_EMAIL_LINKS=true outside production; production never returns account tokens.
 
 ## MCP server
 
