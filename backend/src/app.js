@@ -439,7 +439,7 @@ export function createApp(options = {}) {
     app.use(express.static(frontendDist));
     app.get('/', (req, res) => res.sendFile(path.join(frontendDist, 'index.html')));
     app.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nAllow: /\n'));
-    app.use((req, res) => res.status(404).type('html').send('<!doctype html><title>404 — Twiggy Genie</title><style>body{font-family:system-ui;background:#fff7ed;color:#431407;display:grid;place-items:center;min-height:100vh;margin:0}main{background:white;padding:2rem;border-radius:1.5rem;box-shadow:0 20px 50px #0002;text-align:center}a{color:#ea580c;font-weight:800}</style><main><h1>🛵 404</h1><p>Page not found.</p><p><a href="/">Go to Twiggy Genie</a></p></main>'));
+    app.use((req, res) => res.status(404).type('html').send('<!doctype html><title>404 — Twiggy Genie</title><style>body{font-family:system-ui;background:#fff7ed;color:#431407;display:grid;place-items:center;min-height:100vh;margin:0}main{background:white;padding:2rem;border-radius:1.5rem;box-shadow:0 20px 50px #0002;text-align:center}a{color:#ea580c;font-weight:800}</style><main><div style="font-weight:900">🛵 Twiggy Genie</div><h1>404</h1><p>This page is not on the menu.</p><p><a href="/" style="display:inline-block;background:#ea580c;color:white;padding:.8rem 1.2rem;border-radius:999px;text-decoration:none">Back to home</a></p></main>'));
   } else {
     app.get('/', (req, res) => res.json({ ok: true, message: 'Twiggy Genie API. Build the React app with npm run build.', mcp: '/mcp' }));
   }

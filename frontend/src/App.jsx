@@ -220,7 +220,7 @@ function AuthForm({ onAuth }) {
         {mode === 'signup' && <label>Phone (optional)<input id="phone" name="phone" autoComplete="tel" type="tel" {...field('phone')} placeholder="+91…" /></label>}
         {mode !== 'forgot' && (
           <label>{mode === 'reset' ? 'New password' : 'Password'}
-            <input id="password" name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required type={showPassword ? 'text' : 'password'} minLength="8" {...field('password')} placeholder="At least 8 characters, letter + number" />
+            <input id="password" name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required type={showPassword ? 'text' : 'password'} minLength="8" {...field('password')} placeholder="8+ chars, letter + number" />
             {fieldErrors.password && <small className="error">{fieldErrors.password}</small>}
           </label>
         )}
@@ -247,7 +247,7 @@ function AuthForm({ onAuth }) {
         )}
         {message && <p className="success">{message}</p>}
         {devLink && <p className="dev-link">Demo link: <a href={devLink}>{devLink}</a></p>}
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset link' : 'Reset password'}
         </button>
@@ -457,8 +457,8 @@ function GroupPanel({ token, initialCode, onCart, user }) {
 
   return (
     <aside className="card group-panel">
-      <h2>Group order</h2>
-      {!group && token && <button className="primary" onClick={create}>Create shared group link</button>}
+      <h2>Group order</h2><p className="muted">Start a group order or join with a code.</p>
+      {!group && token && <button className="primary" onClick={create}>Start a group order</button>}
       {!group && (
         <div className="group-join">
           <input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Group code" />
@@ -488,8 +488,8 @@ function GroupPanel({ token, initialCode, onCart, user }) {
           )) : <p className="muted">No items yet.</p>}
           <p><strong>Subtotal:</strong> {money(group.subtotal)}</p>
           <div className="group-actions">
-            <button onClick={() => load()}>Refresh</button>
-            {token && user && group.host_user_id === user.id && <button className="primary" onClick={importGroup}>Import to host cart</button>}
+            <button onClick={() => load()}>Refresh items</button>
+            {token && user && group.host_user_id === user.id && <button className="primary" onClick={importGroup}>Add these items to my cart</button>}
           </div>
         </>
       )}
@@ -502,7 +502,7 @@ export default function App() {
   const params = new URLSearchParams(window.location.search);
   const initialGroupCode = params.get('group') || '';
   const [token, setToken] = useState(() => localStorage.getItem('twiggy_token') || '');
-  const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('twiggy_user') || 'null'));
+  const [user, setUser] = useState(() => { try { return JSON.parse(localStorage.getItem('twiggy_user') || 'null'); } catch { localStorage.removeItem('twiggy_user'); localStorage.removeItem('twiggy_token'); return null; } });
   const [messages, setMessages] = useState(() => {
     try {
       const savedUser = JSON.parse(localStorage.getItem('twiggy_user') || 'null');
@@ -751,7 +751,7 @@ export default function App() {
     if (initialGroupCode) {
       return (
         <main className="guest-group-page">
-          <div className="logo">🛵 Twiggy Genie group order</div>
+          <div className="logo">🛵 Twiggy Genie</div>
           <GroupPanel token="" initialCode={initialGroupCode} />
           <p><a href="/">Host login / sign up</a></p>
         </main>
@@ -774,7 +774,18 @@ export default function App() {
       <section className="layout">
         <div className="card chat-card">
           <div className="messages">
-            {messages.map((message, index) => (
+            {messages.length <= 1 && (
+            <div className="empty-state">
+              <strong>What are you craving?</strong>
+              <p>Genie checks your diet, allergens and budget, previews the cart, and waits for your yes.</p>
+              <div className="suggestions">
+                <button onClick={() => send('Spicy veg under ₹300 in 30 minutes')}>Spicy veg under ₹300</button>
+                <button onClick={() => send('Light Jain lunch')}>Light Jain lunch</button>
+                <button onClick={() => send('Kuch teekha chahiye, ₹300 ke andar')}>Kuch teekha, ₹300 ke andar</button>
+              </div>
+            </div>
+          )}
+          {messages.map((message, index) => (
               <div className={`message ${message.role}`} key={index}>
                 <div className="bubble">{message.text || (busy && index === messages.length - 1 ? 'Genie is checking safe options…' : '')}</div>
                 <ToolTrace tools={message.tools} />

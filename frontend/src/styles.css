@@ -171,3 +171,31 @@ header { position:sticky; top:0; z-index:5; background:rgba(255,250,243,.86); ba
 @media (max-width:900px){ .auth-page{padding:1rem;gap:1.2rem}.hero h1{font-size:2.6rem}.layout{grid-template-columns:1fr}.profile-chip{flex-wrap:wrap;border-radius:1.2rem} }
 .suggestions { flex-wrap:wrap; overflow-x:visible; }
 @media (max-width:600px){ .suggestions button{flex:1 1 46%; white-space:normal} .composer{gap:.4rem;padding:.7rem} .composer input{min-width:0} }
+
+/* UI/UX fix list */
+.group-actions .primary,.group-join .primary,.group-search .primary,.location-actions .primary,.voice-actions .primary{background:linear-gradient(135deg,#f97316,#dc2626)!important;color:#fff!important}
+.messages{max-height:58vh}
+.suggestions{scrollbar-width:none}.suggestions::-webkit-scrollbar{display:none}
+.profile-chip{min-width:0}.profile-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.profile-chip button{white-space:nowrap;flex:0 0 auto}
+.hero-badges{display:grid;grid-template-columns:1fr 1fr;gap:.55rem;max-width:520px}
+.hero-card{width:100%;max-width:620px}
+.auth-page{align-items:start}
+.card{padding:1.25rem;border-radius:1.25rem}
+.cart-panel,.suggestions-panel,.group-panel,.profile-panel,.order-panel{border-top:1px solid rgba(251,146,60,.28)}
+.empty-state{background:#fff7ed;border:1px dashed #fdba74;border-radius:1.2rem;padding:1rem;margin:.5rem 0}
+.working{color:#9a3412;font-weight:800}
+.optional-prefs{border:1px solid #ffedd5;border-radius:1rem;padding:.8rem;display:grid;gap:.8rem}
+.optional-prefs summary{font-weight:850;cursor:pointer;min-height:44px;display:flex;align-items:center}
+.auth-links button{min-height:44px;padding:.75rem 0}
+.check-row{min-height:44px}
+.tabs button{min-height:44px}
+.location-actions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.location-actions button{min-height:48px}
+.guest-error,.error{background:#fef2f2;color:#b91c1c}
+@media(max-width:640px){
+ .auth-page{display:flex;flex-direction:column}
+ .hero{order:1}.auth-card{order:2}
+ .hero-card{display:none}
+ .two-col{grid-template-columns:1fr}
+ .hero-badges{grid-template-columns:1fr 1fr}
+}
