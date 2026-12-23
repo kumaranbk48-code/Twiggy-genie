@@ -66,7 +66,10 @@ function checkConstraints(intent, cartOrOrder) {
 }
 
 const results = [];
-for (const intent of selected) {
+const evalDelayMs = Number(process.env.EVAL_DELAY_MS || 4000);
+for (const [index, intent] of selected.entries()) {
+  // Pace requests so free-tier LLM quotas (HTTP 429) do not fail the eval.
+  if (index > 0 && evalDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, evalDelayMs));
   const started = performance.now();
   const profile = { budget: 500, ...intent.profile };
   const { token } = await post('/api/eval/token', profile);
