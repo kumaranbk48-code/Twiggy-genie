@@ -16,12 +16,12 @@ services:
       - key: LLM_API_KEY
         sync: false
       - key: LLM_BASE_URL
-        value: https://api.openai.com/v1
+        value: https://generativelanguage.googleapis.com/v1beta/openai
       - key: LLM_MODEL
-        value: gpt-4o-mini
+        value: gemini-2.5-flash
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_FROM
         sync: false
       - key: APP_URL
-        sync: false
+        value: https://twiggy-genie-43ft.onrender.com

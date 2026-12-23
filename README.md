@@ -2,6 +2,10 @@
 
 Order food from any MCP-capable AI assistant, or from Twiggy's own Genie web chat.
 
+- **Live app:** <https://twiggy-genie-43ft.onrender.com>
+- **Live MCP endpoint:** <https://twiggy-genie-43ft.onrender.com/mcp>
+- **Health check:** <https://twiggy-genie-43ft.onrender.com/api/health>
+
 - **Commerce API:** 120 restaurants, 3,000 dishes, auth/profile, carts, orders and a status simulator.
 - **MCP server:** remote Streamable HTTP at `/mcp`, authenticated with a per-user bearer token.
 - **Genie web app:** React chat with streaming replies, visible MCP tool calls and a live cart.
@@ -136,8 +140,8 @@ Required LLM environment variables:
 
 ```bash
 LLM_API_KEY=...
-LLM_BASE_URL=https://api.openai.com/v1
-LLM_MODEL=gpt-4o-mini
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+LLM_MODEL=gemini-2.5-flash
 ```
 
 The LLM only extracts intent. It cannot bypass MCP tools or backend guardrails. Exact yes/no for pending previews/substitutions is handled in code.
