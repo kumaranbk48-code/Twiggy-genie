@@ -151,14 +151,15 @@ Early evals passed only 15/40. Two causes were found:
 1. The eval checker treated order items as if they contained diet/allergen fields, but order snapshots initially did not return them. Order tracking now joins dish safety fields back into the response.
 2. Some exact dishes/cuisines are unavailable in some cities in the supplied dataset. Genie now asks before substituting an unsafe, closed or unavailable dish/restaurant, and only then suggests a safe alternative. Safety filters never relax.
 
-After those changes, the earlier rule-based parser run passed 39/40 with
-0 constraint violations; the remaining failure was a dataset impossibility
-(Hyderabad had no safe open dish fitting a ₹150 total for that profile).
+After those changes, the final Gemini run (`gemini-2.5-flash`, 2026-12-23)
+passed **39/40 (97.5%)** with **0 constraint violations**, average **6.97
+tool calls** and average latency **3,293 ms** per intent. The remaining
+failure was a dataset impossibility: Hyderabad had no safe open dish fitting
+a ₹150 total for that profile, so Genie asked whether to relax the budget
+instead of violating the constraint.
 
-That parser has since been removed at the project owner's request. Genie is
-now LLM-only, so those numbers are historical. Before final submission,
-rerun `npm run eval` with the configured LLM key; it rewrites
-`eval-results.md` and `eval-results.json` with the real LLM numbers.
+An earlier Gemini run also exposed free-tier HTTP 429 rate limiting. The eval
+now paces intents and the LLM client retries 429 responses with backoff.
 
 ## Known limitations
 

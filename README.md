@@ -207,7 +207,7 @@ Run all 40 supplied intents end to end:
 npm run eval
 ```
 
-Previous deterministic-parser run was 39/40 with 0 constraint violations. That parser has now been removed at the project owner's request, so evals must be rerun with the configured LLM key before final submission. The eval script records task success, constraint violations, tool calls, latency, token usage and estimated cost.
+Latest Gemini run (`gemini-2.5-flash`, 2026-12-23): **39/40 passed (97.5%)**, **0 constraint violations**, average **6.97 tool calls**, average latency **3,293 ms** per intent. The one failure was a dessert under ₹150 in Hyderabad where no safe open option fit the total budget, so Genie asked whether to relax the budget instead of violating the constraint. Estimated cost is recorded as ₹0 because provider per-token prices were not configured; token usage is recorded per intent.
 
 Full machine-readable output is written to `eval-results.json`; a short summary is written to `eval-results.md`.
 

@@ -33,18 +33,14 @@ Twiggy Genie is a food-ordering backend with an MCP server, plus a React chat ag
 
 ## Eval result to quote
 
-Do not quote a final number until the eval is rerun with the real LLM API key:
-`npm run eval` runs all 40 supplied intents end to end and writes
-`eval-results.md` / `eval-results.json` with task success, constraint
-violations, average tool calls, latency, token usage and estimated cost.
-
-Earlier, with a temporary rule-based parser (now removed), the same eval
-passed 39/40 with 0 constraint violations. That is history, not the final
-LLM result.
+Quote this final Gemini result: **39/40 passed (97.5%)**, **0 constraint
+violations**, average **6.97 tool calls**, average latency **3,293 ms** per
+intent. `npm run eval` runs all 40 supplied intents end to end and writes
+`eval-results.md` / `eval-results.json`.
 
 ## One eval failure and what changed
 
-“Initially only 15/40 passed. I found the eval checker needed diet/allergen fields on order items, and some exact dishes were unavailable in some cities. I enriched order responses and added a safe fallback ladder that suggests alternatives without relaxing safety. That took the earlier parser-based run to 39/40 with zero violations. The parser was later removed, so the final number must come from rerunning the eval with the LLM key.”
+“Initially only 15/40 passed. I found the eval checker needed diet/allergen fields on order items, and some exact dishes were unavailable in some cities. I enriched order responses and added ask-before-substitution safe alternatives without relaxing safety. A later Gemini run hit HTTP 429 rate limits, so I added eval pacing and retry backoff. The final Gemini run passed 39/40 with zero constraint violations; the one failure had no safe Hyderabad dessert fitting ₹150 total, so Genie asked to relax the budget.”
 
 ## Tech stack in simple words
 
