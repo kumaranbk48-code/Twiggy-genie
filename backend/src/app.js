@@ -54,7 +54,10 @@ export function createApp(options = {}) {
   const attempts = new Map();
   const rateLimit = (limit) => (req, res, next) => {
     const identity = String(req.body?.email || '').toLowerCase().trim();
-    const key = `${req.ip}:${req.path}:${identity}`;
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const ip = forwarded || req.ip || 'unknown';
+    // Email-keyed limiting must fire even when proxies rotate source IPs.
+    const key = identity ? `${req.path}:email:${identity}` : `${req.path}:ip:${ip}`;
     const now = Date.now();
     const recent = (attempts.get(key) || []).filter((time) => now - time < 15 * 60 * 1000);
     if (recent.length >= limit) return next(new AppError(429, 'RATE_LIMITED', 'Too many attempts. Try again later.'));
@@ -230,7 +233,7 @@ export function createApp(options = {}) {
         budget: profile.budget ?? 500,
         emailVerified: true,
       });
-      res.json({ token: signToken(user) });
+      res.json({ token: signToken(user, { scope: 'eval', ttlSeconds: 2 * 60 * 60 }) });
     } catch (error) { next(error); }
   });
 

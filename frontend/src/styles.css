@@ -129,3 +129,4 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 }
 @keyframes pulse { 0% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(1.35); } 100% { opacity: 1; transform: scale(1); } }
 .composer .mic.listening { background: #dc2626; color: white; border-color: #dc2626; }
+.danger { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; margin-top: 10px; }

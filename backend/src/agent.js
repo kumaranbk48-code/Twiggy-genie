@@ -527,6 +527,17 @@ export class GenieAgent {
     }
 
     candidates = this.sortCandidates(user, intent, candidates);
+    const existingCart = this.commerce.viewCart(user);
+    if (existingCart.items.length && existingCart.restaurant) {
+      const sameRestaurant = candidates.filter((dish) => dish.restaurant_id === existingCart.restaurant.id);
+      if (sameRestaurant.length) {
+        candidates = sameRestaurant;
+        note = note || `Adding to your existing cart from ${existingCart.restaurant.name}:`;
+      } else if (!substitutionRequired) {
+        substitutionRequired = true;
+        note = `Your cart already has items from ${existingCart.restaurant.name}. Adding this would replace that cart. ${constraintNote(user, intent)}`;
+      }
+    }
     if (!substitutionRequired && intent.query) {
       const queryWords = intent.query.toLowerCase().split(/\s+/).filter((word) => word.length > 2);
       const exact = candidates.some((dish) => queryWords.every((word) => dish.name.toLowerCase().includes(word)));
@@ -541,7 +552,9 @@ export class GenieAgent {
 
     // Try candidates until the real preview total (including delivery) fits.
     for (const dish of candidates.slice(0, 12)) {
-      await tools.call('clear_cart');
+      const currentCart = this.commerce.viewCart(user);
+      const preservingCart = currentCart.items.length && currentCart.restaurant?.id === dish.restaurant_id;
+      if (!preservingCart) await tools.call('clear_cart');
       try {
         await tools.call('add_to_cart', { dish_id: dish.id, quantity: intent.quantity });
       } catch {

@@ -23,14 +23,15 @@ function base64Url(value) {
   return Buffer.from(value).toString('base64url');
 }
 
-export function signToken(user) {
+export function signToken(user, options = {}) {
   const header = base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64Url(JSON.stringify({
     sub: user.id,
     email: user.email,
     ver: user.token_version || 0,
+    ...(options.scope ? { scope: options.scope } : {}),
     iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
+    exp: Math.floor(Date.now() / 1000) + (options.ttlSeconds || TOKEN_TTL_SECONDS),
   }));
   const signature = crypto.createHmac('sha256', SECRET).update(`${header}.${payload}`).digest('base64url');
   return `${header}.${payload}.${signature}`;
@@ -65,6 +66,10 @@ export function requireAuth(commerce) {
       const user = commerce.getUser(payload.sub);
       if (!user || (payload.ver || 0) !== (user.token_version || 0)) {
         throw new AppError(401, 'UNAUTHORIZED', 'A valid bearer token is required.');
+      }
+      if (payload.scope === 'eval') {
+        const allowed = req.path === '/mcp' || req.path.startsWith('/api/chat');
+        if (!allowed) throw new AppError(403, 'EVAL_TOKEN_SCOPE', 'Eval tokens can only be used for MCP and Genie chat.');
       }
       req.user = user;
       req.token = token;

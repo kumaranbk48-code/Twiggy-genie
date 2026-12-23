@@ -320,7 +320,7 @@ function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmatio
   );
 }
 
-function ProfilePanel({ user, token, onUser, onCart, tokenForCart }) {
+function ProfilePanel({ user, token, onUser, onCart, tokenForCart, onDeleteAccount }) {
   const [form, setForm] = useState({
     address: user.address || '', city: user.city, lat: user.lat, lng: user.lng, diet: user.diet,
     allergens: (user.allergens || []).join(', '), budget: user.budget, phone: user.phone || '',
@@ -363,6 +363,13 @@ function ProfilePanel({ user, token, onUser, onCart, tokenForCart }) {
         <label>Budget (₹)<input type="number" min="0" {...field('budget')} /></label>
         <label>Phone<input type="tel" autoComplete="tel" {...field('phone')} placeholder="+91…" /></label>
         <button className="primary">{saved ? 'Saved ✓' : 'Save profile'}</button>
+        <button type="button" className="danger" onClick={async () => {
+          if (!window.confirm('Delete your account, cart, orders and group orders? This cannot be undone.')) return;
+          try {
+            await api('/api/profile', token, { method: 'DELETE' });
+            onDeleteAccount?.();
+          } catch (error) { alert(error.message); }
+        }}>Delete account</button>
       </form>
     </details>
   );
@@ -806,7 +813,7 @@ export default function App() {
           <CartPanel cart={cart} token={token} onCart={setCart} onSend={send} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} />
           <SuggestionsPanel token={token} onSend={send} />
           <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} user={user} />
-          <ProfilePanel user={user} token={token} onUser={setUser} onCart={setCart} tokenForCart={token} />
+          <ProfilePanel user={user} token={token} onUser={setUser} onCart={setCart} tokenForCart={token} onDeleteAccount={() => { localStorage.removeItem('twiggy_token'); localStorage.removeItem('twiggy_user'); setToken(''); setUser(null); setCart(null); setOrder(null); }} />
           {order && (
             <aside className="card order-panel">
               <h2>Latest order</h2>

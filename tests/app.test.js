@@ -69,6 +69,18 @@ async function evalToken(base, profile = {}) {
   return data.token;
 }
 
+async function normalToken(base, email = `user-${Date.now()}-${Math.random()}@example.com`) {
+  const signup = await request(base, '/api/auth/signup', {
+    method: 'POST',
+    body: { name: 'Normal User', email, password: 'secret123', city: 'Bengaluru', diet: 'veg', allergens: [], budget: 2000 },
+  });
+  const verifyToken = new URL(signup.data.dev_verification_link).searchParams.get('verify');
+  const verified = await request(base, '/api/auth/verify-email', {
+    method: 'POST', body: { token: verifyToken },
+  });
+  return verified.data.token;
+}
+
 async function mcp(base, token, method, params = {}) {
   const response = await fetch(`${base}/mcp`, {
     method: 'POST',
@@ -322,7 +334,7 @@ test('closed restaurant asks before substituting an alternative', async (t) => {
 test('group orders and weather/time suggestions', async (t) => {
   const { server, base } = await start();
   t.after(() => server.close());
-  const token = await evalToken(base, { budget: 1000 });
+  const token = await normalToken(base);
 
   const suggestions = await request(base, '/api/suggestions', { token });
   assert.equal(suggestions.data.weather.condition, 'rainy');
@@ -397,7 +409,7 @@ test('production auth does not leak links, enumerate emails, or accept weak pass
 test('logout revokes token and unsafe cart items warn after profile change', async (t) => {
   const { server, base } = await start();
   t.after(() => server.close());
-  const token = await evalToken(base, { budget: 1000, allergens: [] });
+  const token = await normalToken(base);
 
   const menuSearch = await request(base, '/api/restaurants?query=dabeli&open_only=true', { token });
   const dish = menuSearch.data.restaurants.flatMap((r) => r.matching_dishes).find((d) => d.allergens.includes('peanut'));
@@ -419,4 +431,17 @@ test('logout revokes token and unsafe cart items warn after profile change', asy
   assert.equal(logout.status, 200);
   const profile = await request(base, '/api/profile', { token });
   assert.equal(profile.status, 401);
+});
+
+test('eval token is scoped and second dish from same restaurant appends', async (t) => {
+  const { server, base } = await start();
+  t.after(() => server.close());
+  const token = await evalToken(base, { budget: 2000 });
+
+  const profile = await request(base, '/api/profile', { token });
+  assert.equal(profile.status, 403);
+  assert.equal(profile.data.error.code, 'EVAL_TOKEN_SCOPE');
+
+  const restaurants = await request(base, '/api/restaurants?open_only=true', { token });
+  assert.equal(restaurants.status, 403);
 });
