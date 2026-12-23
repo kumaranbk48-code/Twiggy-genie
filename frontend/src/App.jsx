@@ -1,0 +1,769 @@
+import { useEffect, useRef, useState } from 'react';
+
+const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
+const SUGGESTIONS = [
+  'Spicy veg under ₹300 in 30 minutes, no peanuts',
+  'Chicken biryani for two',
+  'Light Jain lunch',
+  'Kuch teekha chahiye, ₹300 ke andar',
+  'Track my order',
+];
+
+function money(value) {
+  return `₹${Number(value || 0).toLocaleString('en-IN')}`;
+}
+
+async function api(path, token, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error?.message || 'Something went wrong.');
+    error.code = data.error?.code;
+    throw error;
+  }
+  return data;
+}
+
+function LocationField({ value, onChange }) {
+  const [status, setStatus] = useState(value.lat ? 'Location saved ✓' : '');
+  const [busy, setBusy] = useState(false);
+
+  async function validate() {
+    setBusy(true);
+    setStatus('Checking address…');
+    try {
+      const data = await api('/api/location/validate', null, {
+        method: 'POST',
+        body: JSON.stringify({ address: value.address, city: value.city }),
+      });
+      onChange({ ...value, ...data.location });
+      setStatus(`Valid address ✓ ${data.location.address}`);
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function useMyLocation() {
+    if (!navigator.geolocation) {
+      setStatus('Location is not supported in this browser.');
+      return;
+    }
+    setBusy(true);
+    setStatus('Asking for location permission…');
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const data = await api('/api/location/reverse', null, {
+            method: 'POST',
+            body: JSON.stringify({ lat: position.coords.latitude, lng: position.coords.longitude }),
+          });
+          onChange({ ...value, ...data.location });
+          setStatus(`Current location added ✓ ${data.location.address}`);
+        } catch (error) {
+          setStatus(error.message);
+        } finally {
+          setBusy(false);
+        }
+      },
+      (error) => {
+        setBusy(false);
+        setStatus(error.code === 1 ? 'Location permission was denied. Enter the address manually.' : 'Could not get your location. Enter it manually.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
+
+  return (
+    <div className="location-field">
+      <label>Delivery address
+        <input
+          value={value.address || ''}
+          onChange={(event) => { onChange({ ...value, address: event.target.value, lat: null, lng: null }); setStatus(''); }}
+          placeholder="Flat, street, area"
+        />
+      </label>
+      <div className="location-actions">
+        <button type="button" onClick={validate} disabled={busy || !value.address}>Validate address</button>
+        <button type="button" onClick={useMyLocation} disabled={busy}>📍 Use my location</button>
+      </div>
+      {status && <p className="location-status">{status}</p>}
+      {value.lat && <small>Coordinates: {Number(value.lat).toFixed(5)}, {Number(value.lng).toFixed(5)}</small>}
+    </div>
+  );
+}
+
+function AuthForm({ onAuth }) {
+  const params = new URLSearchParams(window.location.search);
+  const resetToken = params.get('reset');
+  const verifyToken = params.get('verify');
+  const [mode, setMode] = useState(resetToken ? 'reset' : 'signup');
+  const [form, setForm] = useState({
+    name: '', email: '', password: '', address: '', city: 'Bengaluru', lat: null, lng: null,
+    diet: 'veg', allergens: '', budget: 500,
+  });
+  const [message, setMessage] = useState('');
+  const [devLink, setDevLink] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!verifyToken) return;
+    setBusy(true);
+    api('/api/auth/verify-email', null, { method: 'POST', body: JSON.stringify({ token: verifyToken }) })
+      .then((data) => onAuth(data.token, data.user))
+      .catch((err) => setError(err.message))
+      .finally(() => setBusy(false));
+  }, [verifyToken]);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setMessage('');
+    setDevLink('');
+    try {
+      if (mode === 'signup') {
+        const data = await api('/api/auth/signup', null, {
+          method: 'POST',
+          body: JSON.stringify({
+            ...form,
+            budget: Number(form.budget),
+            allergens: form.allergens.split(',').map((x) => x.trim()).filter(Boolean),
+          }),
+        });
+        setMessage(data.message);
+        setDevLink(data.dev_verification_link || '');
+        setMode('login');
+      } else if (mode === 'login') {
+        const data = await api('/api/auth/login', null, {
+          method: 'POST', body: JSON.stringify({ email: form.email, password: form.password }),
+        });
+        onAuth(data.token, data.user);
+      } else if (mode === 'forgot') {
+        const data = await api('/api/auth/forgot-password', null, {
+          method: 'POST', body: JSON.stringify({ email: form.email }),
+        });
+        setMessage(data.message);
+        setDevLink(data.dev_reset_link || '');
+      } else if (mode === 'reset') {
+        const data = await api('/api/auth/reset-password', null, {
+          method: 'POST', body: JSON.stringify({ token: resetToken, password: form.password }),
+        });
+        window.history.replaceState({}, '', window.location.pathname);
+        onAuth(data.token, data.user);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendVerification() {
+    const data = await api('/api/auth/resend-verification', null, {
+      method: 'POST', body: JSON.stringify({ email: form.email }),
+    });
+    setMessage(data.message);
+    setDevLink(data.dev_verification_link || '');
+  }
+
+  const field = (name) => ({
+    value: form[name],
+    onChange: (event) => setForm({ ...form, [name]: event.target.value }),
+  });
+
+  return (
+    <main className="auth-page">
+      <section className="hero">
+        <div className="logo">🛵 Twiggy Genie</div>
+        <h1>Order food by chatting.</h1>
+        <p>Safe by code: your diet and allergens are checked before anything enters the cart. Genie always previews before ordering.</p>
+        <ul>
+          <li>Same MCP tools for Genie, Claude, Cursor and other assistants</li>
+          <li>Visible tool calls, live cart and live order tracking</li>
+          <li>Voice, Hinglish, group orders and weather-aware suggestions</li>
+        </ul>
+      </section>
+
+      <form className="card auth-card" onSubmit={submit}>
+        <div className="tabs">
+          <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => setMode('signup')}>Sign up</button>
+          <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>Log in</button>
+        </div>
+        {mode === 'signup' && <label>Name<input required {...field('name')} placeholder="Bharath" /></label>}
+        {mode !== 'reset' && <label>Email<input required type="email" {...field('email')} placeholder="you@example.com" /></label>}
+        {mode !== 'forgot' && (
+          <label>{mode === 'reset' ? 'New password' : 'Password'}
+            <input required type="password" minLength="6" {...field('password')} placeholder="At least 6 characters" />
+          </label>
+        )}
+        {mode === 'signup' && (
+          <>
+            <LocationField value={form} onChange={setForm} />
+            <div className="two-col">
+              <label>City<select {...field('city')}>{CITIES.map((city) => <option key={city}>{city}</option>)}</select></label>
+              <label>Diet<select {...field('diet')}>
+                <option value="veg">Vegetarian</option><option value="jain">Jain</option>
+                <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option>
+              </select></label>
+            </div>
+            <label>Allergens<input {...field('allergens')} placeholder="peanut, dairy, gluten" /></label>
+            <label>Default budget (₹)<input type="number" min="0" {...field('budget')} /></label>
+          </>
+        )}
+        {message && <p className="success">{message}</p>}
+        {devLink && <p className="dev-link">Demo link: <a href={devLink}>{devLink}</a></p>}
+        {error && <p className="error">{error}</p>}
+        <button className="primary" disabled={busy}>
+          {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset link' : 'Reset password'}
+        </button>
+        {mode === 'login' && (
+          <div className="auth-links">
+            <button type="button" onClick={() => setMode('forgot')}>Forgot password?</button>
+            <button type="button" onClick={resendVerification}>Resend verification email</button>
+          </div>
+        )}
+      </form>
+    </main>
+  );
+}
+
+function ToolTrace({ tools }) {
+  if (!tools?.length) return null;
+  return (
+    <details className="tool-trace" open>
+      <summary>Tool calls ({tools.length})</summary>
+      {tools.map((tool, index) => (
+        <div className="tool-row" key={`${tool.name}-${index}`}>
+          <span>{tool.ok === false ? '⚠️' : '✓'} {tool.name}</span>
+          <small>{tool.summary || ''}</small>
+        </div>
+      ))}
+    </details>
+  );
+}
+
+function CartPanel({ cart, token, onCart, onSend, needsConfirmation }) {
+  async function changeQuantity(item, quantity) {
+    const data = await api(`/api/cart/items/${item.dish.id}`, token, {
+      method: 'PATCH', body: JSON.stringify({ quantity }),
+    });
+    onCart(data.cart);
+  }
+  async function clear() {
+    const data = await api('/api/cart', token, { method: 'DELETE' });
+    onCart(data.cart);
+  }
+  return (
+    <aside className="card cart-panel">
+      <div className="panel-title"><h2>Live cart</h2>{cart?.items?.length > 0 && <button onClick={clear}>Clear</button>}</div>
+      {!cart?.items?.length ? <p className="muted">Your cart is empty. Ask Genie for something tasty.</p> : (
+        <>
+          <p className="restaurant-name">{cart.restaurant?.name} • {cart.restaurant?.status_label} • {cart.eta_minutes} min</p>
+          {cart.items.map((item) => (
+            <div className="cart-item" key={item.dish.id}>
+              <div><strong>{item.dish.name}</strong><small>{money(item.dish.price)} • spice {item.dish.spice_level}/5 • {item.dish.veg_type}</small></div>
+              <div className="qty">
+                <button onClick={() => changeQuantity(item, item.quantity - 1)}>−</button><span>{item.quantity}</span>
+                <button onClick={() => changeQuantity(item, item.quantity + 1)}>+</button>
+              </div>
+              <strong>{money(item.line_total)}</strong>
+            </div>
+          ))}
+          <div className="totals">
+            <span>Subtotal <b>{money(cart.subtotal)}</b></span>
+            <span>Delivery <b>{cart.delivery_fee ? money(cart.delivery_fee) : 'Free'}</b></span>
+            <span className="grand">Total <b>{money(cart.total)}</b></span>
+          </div>
+          {cart.warnings?.map((warning) => <p className="warning" key={warning}>⚠️ {warning}</p>)}
+          {needsConfirmation && <button className="primary" onClick={() => onSend('yes')}>Yes, place this order</button>}
+        </>
+      )}
+    </aside>
+  );
+}
+
+function ProfilePanel({ user, token, onUser }) {
+  const [form, setForm] = useState({
+    address: user.address || '', city: user.city, lat: user.lat, lng: user.lng, diet: user.diet,
+    allergens: (user.allergens || []).join(', '), budget: user.budget,
+  });
+  const [saved, setSaved] = useState(false);
+  async function save(event) {
+    event.preventDefault();
+    const data = await api('/api/profile', token, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        ...form, budget: Number(form.budget),
+        allergens: form.allergens.split(',').map((x) => x.trim()).filter(Boolean),
+      }),
+    });
+    localStorage.setItem('twiggy_user', JSON.stringify(data.user));
+    onUser(data.user);
+    setSaved(true);
+  }
+  const field = (name) => ({
+    value: form[name],
+    onChange: (event) => { setForm({ ...form, [name]: event.target.value }); setSaved(false); },
+  });
+  return (
+    <details className="card profile-panel">
+      <summary>Profile & safety rules {user.email_verified ? '• email verified ✓' : ''}</summary>
+      <form onSubmit={save}>
+        <LocationField value={form} onChange={(next) => { setForm(next); setSaved(false); }} />
+        <div className="two-col">
+          <label>City<select {...field('city')}>{CITIES.map((city) => <option key={city}>{city}</option>)}</select></label>
+          <label>Diet<select {...field('diet')}>
+            <option value="veg">Vegetarian</option><option value="jain">Jain</option>
+            <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option>
+          </select></label>
+        </div>
+        <label>Allergens<input {...field('allergens')} placeholder="peanut, dairy" /></label>
+        <label>Budget (₹)<input type="number" min="0" {...field('budget')} /></label>
+        <button className="primary">{saved ? 'Saved ✓' : 'Save profile'}</button>
+      </form>
+    </details>
+  );
+}
+
+function SuggestionsPanel({ token, onSend }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    api('/api/suggestions', token).then(setData).catch(() => {});
+  }, [token]);
+  if (!data) return null;
+  return (
+    <aside className="card suggestions-panel">
+      <h2>{data.meal[0].toUpperCase() + data.meal.slice(1)} ideas</h2>
+      <p className="muted">
+        {data.city}{data.weather ? ` • ${Math.round(data.weather.temperature_c)}°C, ${data.weather.condition}` : ''}
+      </p>
+      <div className="suggestion-chips">
+        {data.suggestions.map((suggestion) => (
+          <button key={suggestion.text} onClick={() => onSend(suggestion.message)}>{suggestion.text}</button>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+function GroupPanel({ token, initialCode, onCart }) {
+  const [code, setCode] = useState(initialCode || '');
+  const [group, setGroup] = useState(null);
+  const [shareUrl, setShareUrl] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [query, setQuery] = useState('');
+  const [dishes, setDishes] = useState([]);
+  const [message, setMessage] = useState('');
+
+  async function load(nextCode = code) {
+    if (!nextCode) return;
+    const data = await api(`/api/groups/${nextCode}`, token);
+    setGroup(data.group);
+    setCode(data.group.code);
+    const menu = await api(`/api/groups/${data.group.code}/menu?query=${encodeURIComponent(query)}`, token);
+    setDishes(menu.dishes);
+  }
+
+  useEffect(() => { if (initialCode) load(initialCode).catch((error) => setMessage(error.message)); }, [initialCode]);
+
+  async function create() {
+    const data = await api('/api/groups', token, { method: 'POST', body: '{}' });
+    setGroup(data.group);
+    setCode(data.group.code);
+    setShareUrl(data.share_url);
+    await load(data.group.code);
+  }
+
+  async function addDish(dish) {
+    try {
+      const data = await api(`/api/groups/${code}/items`, token, {
+        method: 'POST',
+        body: JSON.stringify({ guest_name: guestName || 'Guest', dish_id: dish.id, quantity: 1 }),
+      });
+      setGroup(data.group);
+      setMessage(`${dish.name} added for ${guestName || 'Guest'}.`);
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  async function importGroup() {
+    const data = await api(`/api/groups/${code}/import`, token, { method: 'POST', body: '{}' });
+    setGroup(data.group);
+    onCart?.(data.cart);
+    setMessage('Group items imported to your cart. Ask Genie to preview the order.');
+  }
+
+  return (
+    <aside className="card group-panel">
+      <h2>Group order</h2>
+      {!group && token && <button className="primary" onClick={create}>Create shared group link</button>}
+      {!group && (
+        <div className="group-join">
+          <input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Group code" />
+          <button onClick={() => load()}>Join</button>
+        </div>
+      )}
+      {group && (
+        <>
+          <p><strong>Code:</strong> {group.code} • Host: {group.host_name} • {group.status}</p>
+          <p className="muted">Safety rules: {group.safety_applied.diet}{group.safety_applied.allergens.length ? `, no ${group.safety_applied.allergens.join(', ')}` : ''}</p>
+          {shareUrl && <p className="share-link">Share: <a href={shareUrl}>{shareUrl}</a></p>}
+          <label>Your name<input value={guestName} onChange={(event) => setGuestName(event.target.value)} placeholder="Friend name" /></label>
+          <div className="group-search">
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search safe dishes" />
+            <button onClick={() => load()}>Search</button>
+          </div>
+          <div className="group-dishes">
+            {dishes.slice(0, 8).map((dish) => (
+              <button key={dish.id} onClick={() => addDish(dish)}>
+                <span>{dish.name}<small>{dish.restaurant_name} • {dish.eta_minutes} min</small></span><b>{money(dish.price)} +</b>
+              </button>
+            ))}
+          </div>
+          <h3>Group items</h3>
+          {group.items.length ? group.items.map((item) => (
+            <p key={item.id}>{item.guest_name}: {item.quantity} × {item.name} — {money(item.line_total)}</p>
+          )) : <p className="muted">No items yet.</p>}
+          <p><strong>Subtotal:</strong> {money(group.subtotal)}</p>
+          <div className="group-actions">
+            <button onClick={() => load()}>Refresh</button>
+            {token && <button className="primary" onClick={importGroup}>Import to host cart</button>}
+          </div>
+        </>
+      )}
+      {message && <p className="success">{message}</p>}
+    </aside>
+  );
+}
+
+export default function App() {
+  const params = new URLSearchParams(window.location.search);
+  const initialGroupCode = params.get('group') || '';
+  const [token, setToken] = useState(() => localStorage.getItem('twiggy_token') || '');
+  const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('twiggy_user') || 'null'));
+  const [messages, setMessages] = useState([
+    { role: 'assistant', text: 'Hi! Tell me what you feel like eating. I’ll check your diet/allergens, show a cart preview, and wait for your yes.', tools: [] },
+  ]);
+  const [input, setInput] = useState('');
+  const [cart, setCart] = useState(null);
+  const [order, setOrder] = useState(null);
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [speak, setSpeak] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceState, setVoiceState] = useState('idle');
+  const [voiceText, setVoiceText] = useState('');
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+  const recognitionRef = useRef(null);
+  const voiceTimerRef = useRef(null);
+  const bottomRef = useRef(null);
+  const lastOrderStatusRef = useRef(null);
+
+  function onAuth(nextToken, nextUser) {
+    localStorage.setItem('twiggy_token', nextToken);
+    localStorage.setItem('twiggy_user', JSON.stringify(nextUser));
+    setToken(nextToken);
+    setUser(nextUser);
+  }
+
+  function logout() {
+    localStorage.removeItem('twiggy_token');
+    localStorage.removeItem('twiggy_user');
+    setToken('');
+    setUser(null);
+    setCart(null);
+    setOrder(null);
+  }
+
+  useEffect(() => {
+    if (!token) return;
+    api('/api/cart', token).then((data) => setCart(data.cart)).catch(() => logout());
+    api('/api/orders?limit=1', token).then((data) => setOrder(data.orders[0] || null)).catch(() => {});
+  }, [token]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  // G3: live order status is pushed into the chat over SSE.
+  useEffect(() => {
+    if (!token || !order?.id || ['DELIVERED', 'CANCELLED'].includes(order.status)) return undefined;
+    const controller = new AbortController();
+    async function listen() {
+      try {
+        const response = await fetch(`/api/orders/${order.id}/stream`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split('\n\n');
+          buffer = events.pop() || '';
+          for (const rawEvent of events) {
+            const dataText = rawEvent.match(/^data: (.+)$/m)?.[1];
+            if (!dataText) continue;
+            const nextOrder = JSON.parse(dataText).order;
+            setOrder(nextOrder);
+            if (lastOrderStatusRef.current && lastOrderStatusRef.current !== nextOrder.status) {
+              setMessages((old) => [...old, {
+                role: 'assistant',
+                text: `Order update: ${nextOrder.id} is now ${nextOrder.status.replaceAll('_', ' ')}.`,
+                tools: [],
+              }]);
+            }
+            lastOrderStatusRef.current = nextOrder.status;
+          }
+        }
+      } catch {
+        // Polling fallback below still updates the order panel.
+      }
+    }
+    listen();
+    const timer = setInterval(() => {
+      api(`/api/orders/${order.id}`, token).then((data) => setOrder(data.order)).catch(() => {});
+    }, 3000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [token, order?.id]);
+
+  function speakReply(text) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.replace(/[•✅⚠️]/g, ''));
+    const voices = window.speechSynthesis.getVoices();
+    utterance.voice = voices.find((voice) => voice.lang === 'en-IN' && /natural|neural|google|microsoft/i.test(voice.name))
+      || voices.find((voice) => voice.lang === 'en-IN')
+      || voices.find((voice) => voice.lang?.startsWith('en'))
+      || null;
+    utterance.lang = 'en-IN';
+    utterance.rate = 0.96;
+    utterance.pitch = 1;
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function send(messageText) {
+    const text = String(messageText || input).trim();
+    if (!text || busy) return;
+    setInput('');
+    setVoiceText('');
+    setBusy(true);
+    setNeedsConfirmation(false);
+    setMessages((old) => [...old, { role: 'user', text, tools: [] }, { role: 'assistant', text: '', tools: [] }]);
+    try {
+      const response = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ message: text }),
+      });
+      if (!response.ok || !response.body) throw new Error('Chat failed. Please log in again.');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResult = null;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+        for (const rawEvent of events) {
+          const eventName = rawEvent.match(/^event: (.+)$/m)?.[1];
+          const dataText = rawEvent.match(/^data: (.+)$/m)?.[1];
+          if (!eventName || !dataText) continue;
+          const data = JSON.parse(dataText);
+          if (eventName === 'tool_result') {
+            setMessages((old) => {
+              const copy = [...old];
+              copy[copy.length - 1] = { ...copy[copy.length - 1], tools: [...copy[copy.length - 1].tools, data] };
+              return copy;
+            });
+          }
+          if (eventName === 'delta') {
+            setMessages((old) => {
+              const copy = [...old];
+              copy[copy.length - 1] = { ...copy[copy.length - 1], text: copy[copy.length - 1].text + data.text };
+              return copy;
+            });
+          }
+          if (eventName === 'done') finalResult = data;
+          if (eventName === 'error') throw new Error(data.error.message);
+        }
+      }
+      if (finalResult) {
+        setCart(finalResult.cart);
+        if (finalResult.order) {
+          lastOrderStatusRef.current = finalResult.order.status;
+          setOrder(finalResult.order);
+        }
+        setNeedsConfirmation(finalResult.needs_confirmation || finalResult.needs_substitution_confirmation);
+        if (speak) speakReply(finalResult.reply);
+      }
+    } catch (error) {
+      setMessages((old) => {
+        const copy = [...old];
+        copy[copy.length - 1] = { ...copy[copy.length - 1], text: error.message };
+        return copy;
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function stopVoice(cancel = false) {
+    clearInterval(voiceTimerRef.current);
+    if (recognitionRef.current) {
+      if (cancel) recognitionRef.current.abort();
+      else recognitionRef.current.stop();
+    }
+    setVoiceState('idle');
+    if (cancel) {
+      setVoiceText('');
+      setInput('');
+    }
+  }
+
+  function startVoice() {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      setVoiceState('error');
+      setVoiceText('Voice input is not supported in this browser. Try Chrome.');
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (const result of event.results) transcript += result[0].transcript;
+      setVoiceText(transcript);
+      setInput(transcript);
+    };
+    recognition.onerror = (event) => {
+      clearInterval(voiceTimerRef.current);
+      setVoiceState('error');
+      setVoiceText(event.error === 'not-allowed'
+        ? 'Microphone permission was denied. Allow microphone access or type your order.'
+        : `Voice error: ${event.error}. Please try again or type.`);
+    };
+    recognition.onend = () => {
+      clearInterval(voiceTimerRef.current);
+      setVoiceState((state) => (state === 'listening' ? 'idle' : state));
+    };
+    recognitionRef.current = recognition;
+    setVoiceText('');
+    setVoiceSeconds(0);
+    setVoiceState('listening');
+    recognition.start();
+    voiceTimerRef.current = setInterval(() => setVoiceSeconds((seconds) => seconds + 1), 1000);
+  }
+
+  if (!token || !user) {
+    if (initialGroupCode) {
+      return (
+        <main className="guest-group-page">
+          <div className="logo">🛵 Twiggy Genie group order</div>
+          <GroupPanel token="" initialCode={initialGroupCode} />
+          <p><a href="/">Host login / sign up</a></p>
+        </main>
+      );
+    }
+    return <AuthForm onAuth={onAuth} />;
+  }
+
+  return (
+    <main className="app-shell">
+      <header>
+        <div className="logo">🛵 Twiggy Genie</div>
+        <div className="profile-chip">
+          {user.name} • {user.city} • {user.diet}
+          {user.allergens?.length ? ` • no ${user.allergens.join(', ')}` : ''}
+          <button onClick={logout}>Log out</button>
+        </div>
+      </header>
+
+      <section className="layout">
+        <div className="card chat-card">
+          <div className="messages">
+            {messages.map((message, index) => (
+              <div className={`message ${message.role}`} key={index}>
+                <div className="bubble">{message.text || (busy && index === messages.length - 1 ? 'Genie is checking safe options…' : '')}</div>
+                <ToolTrace tools={message.tools} />
+              </div>
+            ))}
+            <div ref={bottomRef} />
+          </div>
+
+          <div className="suggestions">
+            {SUGGESTIONS.map((suggestion) => <button key={suggestion} onClick={() => send(suggestion)}>{suggestion}</button>)}
+          </div>
+
+          {voiceState !== 'idle' && (
+            <div className={`voice-box ${voiceState}`}>
+              <div className="voice-status">
+                <span className={voiceState === 'listening' ? 'recording-dot' : ''} />
+                {voiceState === 'listening' ? `Listening… ${voiceSeconds}s` : 'Voice needs attention'}
+              </div>
+              <p>{voiceText || 'Speak now. Your words will appear here before sending.'}</p>
+              {voiceState === 'listening' && (
+                <div className="voice-actions">
+                  <button type="button" onClick={() => stopVoice(false)}>Stop</button>
+                  <button type="button" onClick={() => stopVoice(true)}>Cancel</button>
+                </div>
+              )}
+            </div>
+          )}
+
+          <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
+            <button
+              type="button"
+              className={voiceState === 'listening' ? 'mic listening' : 'mic'}
+              title={voiceState === 'listening' ? 'Stop voice input' : 'Start voice input'}
+              onClick={() => (voiceState === 'listening' ? stopVoice(false) : startVoice())}
+            >
+              {voiceState === 'listening' ? '■' : '🎙️'}
+            </button>
+            <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Try: make it two / swap for something less spicy" />
+            <label className="speak-toggle"><input type="checkbox" checked={speak} onChange={(event) => setSpeak(event.target.checked)} /> Speak</label>
+            {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}>Stop voice</button>}
+            <button className="primary" disabled={busy}>{busy ? '…' : 'Send'}</button>
+          </form>
+        </div>
+
+        <div className="side-column">
+          <CartPanel cart={cart} token={token} onCart={setCart} onSend={send} needsConfirmation={needsConfirmation} />
+          <SuggestionsPanel token={token} onSend={send} />
+          <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} />
+          <ProfilePanel user={user} token={token} onUser={setUser} />
+          {order && (
+            <aside className="card order-panel">
+              <h2>Latest order</h2>
+              <p><strong>{order.id}</strong> • {order.restaurant?.name}</p>
+              <div className="status-pill">{order.status.replaceAll('_', ' ')}</div>
+              <p>{order.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</p>
+              <p>Total {money(order.total)} • ETA {order.eta_minutes} min</p>
+            </aside>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
