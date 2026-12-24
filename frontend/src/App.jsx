@@ -35,6 +35,13 @@ function LocationField({ value, onChange }) {
   const [status, setStatus] = useState(value.lat ? 'Location saved ✓' : '');
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);
+  const [chatError, setChatError] = useState(null);
+  useEffect(() => {
+    document.body.classList.toggle('sheet-open', Boolean(sheet));
+    const onKey = (e) => { if (e.key === 'Escape') setSheet(null); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.classList.remove('sheet-open'); window.removeEventListener('keydown', onKey); };
+  }, [sheet]);
 
   async function validate() {
     setBusy(true);
@@ -116,6 +123,13 @@ function AuthForm({ onAuth }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);
+  const [chatError, setChatError] = useState(null);
+  useEffect(() => {
+    document.body.classList.toggle('sheet-open', Boolean(sheet));
+    const onKey = (e) => { if (e.key === 'Escape') setSheet(null); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.classList.remove('sheet-open'); window.removeEventListener('keydown', onKey); };
+  }, [sheet]);
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
 
@@ -514,6 +528,13 @@ export default function App() {
   const [pendingSubstitution, setPendingSubstitution] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);
+  const [chatError, setChatError] = useState(null);
+  useEffect(() => {
+    document.body.classList.toggle('sheet-open', Boolean(sheet));
+    const onKey = (e) => { if (e.key === 'Escape') setSheet(null); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.classList.remove('sheet-open'); window.removeEventListener('keydown', onKey); };
+  }, [sheet]);
   const [speak, setSpeak] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [voiceState, setVoiceState] = useState('idle');
@@ -671,6 +692,7 @@ export default function App() {
         }
       }
       if (finalResult) {
+        setChatError(null);
         setCart(finalResult.cart);
         if (finalResult.order) {
           lastOrderStatusRef.current = finalResult.order.status;
@@ -682,11 +704,8 @@ export default function App() {
         if (speak) speakReply(finalResult.reply);
       }
     } catch (error) {
-      setMessages((old) => {
-        const copy = [...old];
-        copy[copy.length - 1] = { ...copy[copy.length - 1], text: error.message };
-        return copy;
-      });
+      setMessages((old) => old.slice(0, -1));
+      setChatError({ message: error.message, retryText: text });
       const fresh = await api('/api/cart', token).catch(() => null);
       if (fresh) setCart(fresh.cart);
     } finally {
@@ -772,7 +791,7 @@ export default function App() {
           <div className="messages">
             {messages.length <= 1 && (
             <div className="empty-state">
-              <h2>What are you craving?</h2>
+              <h2>What are you craving?</h2><p>Tell Genie what you feel like eating. It checks your diet, allergens and budget first.</p>
               <div className="suggestions">
                 <button onClick={() => send('Spicy veg under ₹300 in 30 minutes')}>Spicy veg under ₹300</button>
                 <button onClick={() => send('Light Jain lunch')}>Light Jain lunch</button>
@@ -786,6 +805,13 @@ export default function App() {
                 <ToolTrace tools={message.tools} />
               </div>
             ))}
+            {chatError && (
+              <div className="chat-error" role="alert">
+                <strong>⚠ Message did not send</strong>
+                <p>{chatError.message}</p>
+                <button onClick={() => send(chatError.retryText)}>↻ Retry</button>
+              </div>
+            )}
             <div ref={bottomRef} />
           </div>
 
@@ -813,7 +839,7 @@ export default function App() {
           )}
 
           <div className="chat-dock">
-            <button type="button" className="cart-bar" onClick={() => setSheet('cart')}>
+            <button type="button" className="cart-bar" onClick={() => setSheet('cart')}><span className="cart-icon">🛒</span>
               {cart?.items?.length ? <><span className="cart-count">{cart.items.reduce((n,i)=>n+i.quantity,0)} item{cart.items.reduce((n,i)=>n+i.quantity,0)>1?'s':''}</span><strong>{money(cart.total)}</strong></> : <span className="cart-count">Cart empty</span>}
               <span className="cart-view">View cart ›</span>
             </button>
@@ -821,11 +847,11 @@ export default function App() {
           <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <button
               type="button"
-              className={voiceState === 'listening' ? 'mic listening' : 'mic'}
+              className={voiceState === 'listening' ? 'mic listening' : 'mic'} aria-label="Start voice input"
               title={voiceState === 'listening' ? 'Stop voice input' : 'Start voice input'}
               onClick={() => (voiceState === 'listening' ? stopVoice(false) : startVoice())}
             >
-              {voiceState === 'listening' ? '■' : '🎙️'}
+              {voiceState === 'listening' ? '■' : (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#44403c" strokeWidth="2" strokeLinecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>)}
             </button>
             <textarea rows={1} enterKeyHint="send" value={input} placeholder="Ask Genie for food…"
               onChange={(event) => { setInput(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }}

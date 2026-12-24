@@ -232,3 +232,26 @@ body{font-size:15px}
  .qty button{width:44px;height:44px;min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){.sheet,.sheet-backdrop{transition:none}}
+
+/* Mobile spec pass 2: empty, roles, composer, voice, error */
+@media(max-width:767px){
+ .messages>.empty-state{display:flex;flex-direction:column;align-items:stretch;justify-content:center;flex:1}
+ .empty-state h2{font-size:24px;line-height:30px;letter-spacing:-.02em;text-align:center;margin:0}
+ .empty-state p{font-size:14px;line-height:21px;color:var(--muted);text-align:center;max-width:300px;margin:8px auto 24px}
+ .empty-state .suggestions{display:grid;grid-template-columns:1fr;gap:10px;width:100%}
+ .empty-state .suggestions button{width:100%;min-height:48px;border-radius:14px;background:#fff;border:1px solid var(--line);font-size:15px;font-weight:600;text-align:center;padding:0 14px;white-space:normal}
+ .user .bubble{background:#ffedd5;border:1px solid #fed7aa;color:var(--ink);border-radius:18px 18px 6px 18px}
+ .composer .primary:disabled{background:#f0f0ef;color:var(--muted);opacity:1}
+ .composer textarea{overflow-wrap:anywhere;word-break:break-word}
+ .mic{width:44px;height:44px;border-radius:50%;background:#f5f5f4;border:0;display:grid;place-items:center;flex:none;padding:0}
+ .mic.listening{background:#fef2f2;color:var(--red)}
+ .voice-box{border:1px solid #fecaca;border-radius:26px;padding:10px 14px;background:#fff;box-shadow:0 2px 12px rgba(220,38,38,.10);display:grid;gap:6px}
+ .recording-dot{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(220,38,38,.12);display:inline-block}
+ .chat-error{background:#fef2f2;border:1px solid #fecaca;border-radius:16px;padding:12px 14px;display:grid;gap:6px}
+ .chat-error strong{color:#7f1d1d;font-size:15px}
+ .chat-error p{color:#991b1b;font-size:14px;line-height:20px}
+ .chat-error button{justify-self:start;min-height:44px;padding:0 16px;background:#fff;border:1px solid #fca5a5;border-radius:999px;color:#b91c1c;font-size:14px;font-weight:600;margin-left:30px}
+ .cart-icon{font-size:18px}
+ body.sheet-open{overflow:hidden}
+ .tool-trace{font-size:13px;color:var(--muted)}
+}
