@@ -34,6 +34,7 @@ async function api(path, token, options = {}) {
 function LocationField({ value, onChange }) {
   const [status, setStatus] = useState(value.lat ? 'Location saved ✓' : '');
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState(null);
 
   async function validate() {
     setBusy(true);
@@ -114,6 +115,7 @@ function AuthForm({ onAuth }) {
   const [devLink, setDevLink] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
 
@@ -511,6 +513,7 @@ export default function App() {
   const [confirmationLabel, setConfirmationLabel] = useState('Yes, place this order');
   const [pendingSubstitution, setPendingSubstitution] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState(null);
   const [speak, setSpeak] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [voiceState, setVoiceState] = useState('idle');
@@ -757,6 +760,7 @@ export default function App() {
     <main className="app-shell">
       <header>
         <div className="logo">🛵 Twiggy Genie</div>
+        <button className="menu-button" aria-label="Menu" aria-expanded={sheet === 'account'} onClick={() => setSheet('account')}>☰</button>
         <div className="profile-chip">
           <span>{user.name} • {user.city} • {user.diet}{user.allergens?.length ? ` • no ${user.allergens.join(', ')}` : ''}</span>
           <button onClick={logout}>Log out</button>
@@ -808,6 +812,12 @@ export default function App() {
             </div>
           )}
 
+          <div className="chat-dock">
+            <button type="button" className="cart-bar" onClick={() => setSheet('cart')}>
+              {cart?.items?.length ? <><span className="cart-count">{cart.items.reduce((n,i)=>n+i.quantity,0)} item{cart.items.reduce((n,i)=>n+i.quantity,0)>1?'s':''}</span><strong>{money(cart.total)}</strong></> : <span className="cart-count">Cart empty</span>}
+              <span className="cart-view">View cart ›</span>
+            </button>
+            <button type="button" className="more-bar" onClick={() => setSheet('more')}>More</button>
           <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <button
               type="button"
@@ -817,11 +827,14 @@ export default function App() {
             >
               {voiceState === 'listening' ? '■' : '🎙️'}
             </button>
-            <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask Genie for food…" />
+            <textarea rows={1} enterKeyHint="send" value={input} placeholder="Ask Genie for food…"
+              onChange={(event) => { setInput(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }}
+              onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); } }} />
             <label className="speak-toggle"><input type="checkbox" checked={speak} onChange={(event) => setSpeak(event.target.checked)} /> Speak</label>
             {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}>Stop voice</button>}
             <button className="primary" disabled={busy || !input.trim()} title={!input.trim() ? 'Type a message first' : 'Send'}>{busy ? '…' : '↑'}</button>
           </form>
+          </div>
         </div>
 
         <div className="side-column">
@@ -846,6 +859,39 @@ export default function App() {
           )}
         </div>
       </section>
+      {sheet && (
+        <>
+          <div className="sheet-backdrop" onClick={() => setSheet(null)} />
+          <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet}>
+            <div className="sheet-handle" />
+            <div className="sheet-head">
+              {sheet !== 'more' && sheet !== 'account' && sheet !== 'cart' ? <button className="sheet-back" aria-label="Back" onClick={() => setSheet('more')}>‹</button> : <span />}
+              <strong>{sheet === 'cart' ? 'Your cart' : sheet === 'account' ? 'Account' : sheet === 'more' ? 'More' : sheet}</strong>
+              <button className="sheet-close" aria-label="Close" onClick={() => setSheet(null)}>✕</button>
+            </div>
+            <div className="sheet-body">
+              {sheet === 'cart' && <CartPanel cart={cart} token={token} onCart={setCart} onSend={(t)=>{setSheet(null);send(t);}} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} pendingSubstitution={pendingSubstitution} />}
+              {sheet === 'more' && (
+                <div className="more-rows">
+                  <button onClick={() => setSheet('ideas')}><span>💡 Ideas for you<small>Meal ideas for your city and weather</small></span><span>›</span></button>
+                  <button onClick={() => setSheet('group')}><span>👥 Group order<small>Start or join with a code</small></span><span>›</span></button>
+                  <button onClick={() => setSheet('order')}><span>🛵 Latest order<small>Track or cancel your order</small></span><span>›</span></button>
+                </div>
+              )}
+              {sheet === 'ideas' && <SuggestionsPanel token={token} onSend={(t)=>{setSheet(null);send(t);}} />}
+              {sheet === 'group' && <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} user={user} />}
+              {sheet === 'order' && (order ? <aside className="card order-panel"><h2>Latest order</h2><p><strong>{order.id}</strong> • {order.restaurant?.name}</p><div className="status-pill">{order.status.replaceAll('_',' ')}</div><p>Total {money(order.total)}</p></aside> : <p className="muted">No orders yet.</p>)}
+              {sheet === 'account' && (
+                <div className="account-sheet">
+                  <p><strong>{user.name}</strong><br /><span className="muted">{user.email}</span></p>
+                  <ProfilePanel user={user} token={token} onUser={setUser} onCart={setCart} tokenForCart={token} onDeleteAccount={() => { localStorage.removeItem('twiggy_token'); localStorage.removeItem('twiggy_user'); setToken(''); setUser(null); setCart(null); setOrder(null); }} />
+                  <button className="danger" onClick={logout}>Log out</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </main>
   );
 }
