@@ -801,7 +801,7 @@ export default function App() {
           )}
           {messages.map((message, index) => (
               <div className={`message ${message.role}`} key={index}>
-                <div className="bubble">{message.text || (busy && index === messages.length - 1 ? 'Genie is checking safe options…' : '')}</div>
+                <div className="bubble">{message.text || (busy && index === messages.length - 1 ? '' : '')}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /></span>}</div>
                 <ToolTrace tools={message.tools} />
               </div>
             ))}
@@ -902,6 +902,7 @@ export default function App() {
                   <button onClick={() => setSheet('ideas')}><span>💡 Ideas for you<small>Meal ideas for your city and weather</small></span><span>›</span></button>
                   <button onClick={() => setSheet('group')}><span>👥 Group order<small>Start or join with a code</small></span><span>›</span></button>
                   <button onClick={() => setSheet('order')}><span>🛵 Latest order<small>Track or cancel your order</small></span><span>›</span></button>
+                  <button onClick={() => setSheet('group')}><span>🧾 Group items<small>Items added by your group</small></span><span>›</span></button>
                 </div>
               )}
               {sheet === 'ideas' && <SuggestionsPanel token={token} onSend={(t)=>{setSheet(null);send(t);}} />}

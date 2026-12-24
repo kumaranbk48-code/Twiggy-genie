@@ -255,3 +255,9 @@ body{font-size:15px}
  body.sheet-open{overflow:hidden}
  .tool-trace{font-size:13px;color:var(--muted)}
 }
+@media(max-width:767px){
+ .typing{display:inline-flex;gap:5px;padding:8px 0}
+ .typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:typing-pulse 1.2s infinite}
+ .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+ @keyframes typing-pulse{0%,100%{opacity:.3}50%{opacity:1}}
+}
