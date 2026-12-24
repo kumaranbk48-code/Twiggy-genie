@@ -157,3 +157,11 @@ body{font-size:15px}
  .card,.chat-card{padding:1rem}
  .messages{min-height:160px}
 }
+
+/* Phone layout must be one column — final override */
+.layout>*{min-width:0}
+@media(max-width:900px){
+ .layout{grid-template-columns:minmax(0,1fr)!important}
+ .side-column{width:100%}
+ .chat-card{width:100%}
+}
