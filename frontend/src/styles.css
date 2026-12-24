@@ -165,3 +165,25 @@ body{font-size:15px}
  .side-column{width:100%}
  .chat-card{width:100%}
 }
+
+/* ChatGPT/Claude-style chat */
+.chat-card{border:0;box-shadow:none;background:transparent;padding:.5rem}
+.messages{max-height:none;min-height:320px;overflow:visible;gap:1.4rem;padding:.5rem .2rem}
+.assistant .bubble{background:transparent;padding:0;border-radius:0;max-width:100%;font-size:.98rem;line-height:1.6}
+.user .bubble{background:#f0f0ef;color:var(--ink);border-radius:22px;padding:.65rem 1rem;max-width:75%}
+.empty-state{background:transparent;border:0;padding:2.5rem .5rem;text-align:center;justify-items:center;gap:1.2rem}
+.empty-state h2{font-size:1.5rem;font-weight:650}
+.empty-state .suggestions{justify-content:center;flex-wrap:wrap}
+.empty-state .suggestions button{border-radius:999px;padding:.6rem 1rem;font-size:.9rem;white-space:nowrap}
+.composer{background:#fff;border:1px solid var(--line);border-radius:26px;padding:.45rem;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.composer input{border:0;min-height:44px}
+.composer input:focus{outline:none}
+.composer .primary{border-radius:50%;width:44px;height:44px;min-height:44px;padding:0}
+.mic-button{border:0!important;background:transparent!important}
+.tool-trace{border:0;background:transparent;padding:0;width:auto}
+@media(max-width:640px){
+ .empty-state{padding:1.6rem .2rem}
+ .empty-state h2{font-size:1.25rem}
+ .empty-state .suggestions button{font-size:.85rem;padding:.55rem .85rem}
+ .user .bubble{max-width:85%}
+}

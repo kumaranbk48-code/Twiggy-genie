@@ -768,8 +768,7 @@ export default function App() {
           <div className="messages">
             {messages.length <= 1 && (
             <div className="empty-state">
-              <strong>What are you craving?</strong>
-              <p>Genie checks your diet, allergens and budget, previews the cart, and waits for your yes.</p>
+              <h2>What are you craving?</h2>
               <div className="suggestions">
                 <button onClick={() => send('Spicy veg under ₹300 in 30 minutes')}>Spicy veg under ₹300</button>
                 <button onClick={() => send('Light Jain lunch')}>Light Jain lunch</button>
@@ -821,7 +820,7 @@ export default function App() {
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask Genie for food…" />
             <label className="speak-toggle"><input type="checkbox" checked={speak} onChange={(event) => setSpeak(event.target.checked)} /> Speak</label>
             {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}>Stop voice</button>}
-            <button className="primary" disabled={busy || !input.trim()} title={!input.trim() ? 'Type a message first' : 'Send'}>{busy ? '…' : 'Send'}</button>
+            <button className="primary" disabled={busy || !input.trim()} title={!input.trim() ? 'Type a message first' : 'Send'}>{busy ? '…' : '↑'}</button>
           </form>
         </div>
 
