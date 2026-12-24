@@ -201,13 +201,6 @@ function AuthForm({ onAuth }) {
         <div className="logo">🛵 Twiggy Genie</div>
         <h1>Order food by chatting.</h1>
         <p>Tell Genie what you crave. It checks your diet, allergens and budget, builds a safe cart, and waits for your yes.</p>
-        <div className="hero-badges">
-          <span>🥗 Diet-safe</span><span>🛒 Live cart</span><span>🎙️ Voice + Hinglish</span><span>👥 Group orders</span>
-        </div>
-        <div className="hero-card">
-          <strong>Try saying</strong>
-          <p>“Spicy veg under ₹300 in 30 minutes, no peanuts”</p>
-        </div>
       </section>
 
       <form className="card auth-card" onSubmit={submit}>
@@ -264,7 +257,7 @@ function AuthForm({ onAuth }) {
 function ToolTrace({ tools }) {
   if (!tools?.length) return null;
   return (
-    <details className="tool-trace" open>
+    <details className="tool-trace">
       <summary>How Genie checked this ({tools.length} steps)</summary>
       {tools.map((tool, index) => (
         <div className="tool-row" key={`${tool.name}-${index}`}>

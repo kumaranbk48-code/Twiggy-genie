@@ -140,3 +140,20 @@ details.profile-panel summary{font-weight:700;cursor:pointer;min-height:44px;dis
  .tool-trace,.bubble{width:auto;max-width:100%}
  .tool-trace{width:100%}
 }
+
+/* Simpler: less content, smaller text, fits laptop */
+body{font-size:15px}
+.app-shell{max-width:1180px}
+.layout{grid-template-columns:minmax(0,1fr) 340px}
+.bubble{font-size:.94rem;line-height:1.45}
+.card{padding:1.15rem}
+.side-column{gap:1rem}
+.suggestions{display:none}
+.empty-state .suggestions{display:flex}
+.hero h1{font-size:clamp(2rem,4vw,3rem)}
+@media(max-width:900px){
+ body{font-size:14.5px}
+ .bubble{font-size:.92rem}
+ .card,.chat-card{padding:1rem}
+ .messages{min-height:160px}
+}
