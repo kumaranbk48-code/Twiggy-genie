@@ -113,3 +113,30 @@ details.profile-panel summary{font-weight:700;cursor:pointer;min-height:44px;dis
  .composer{gap:.45rem}
  .composer .primary{padding:.8rem 1rem}
 }
+
+/* Screenshot fixes: message layout, totals, cart, group dishes, header, chips */
+.logo{white-space:nowrap}
+.messages>div.message{display:flex;flex-direction:column;gap:.4rem}
+.messages .message.assistant{align-items:flex-start}
+.messages .message.user{align-items:flex-end}
+.bubble{max-width:92%}
+.tool-trace{width:92%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:.6rem .8rem;margin-top:0}
+.tool-row{align-items:baseline}
+.tool-row small{color:var(--muted);text-align:right;white-space:nowrap}
+.totals>span{display:flex;justify-content:space-between;gap:1rem}
+.cart-item-info{display:grid;gap:.15rem;min-width:0}
+.cart-item-info small{color:var(--muted)}
+.group-dishes button{display:flex;justify-content:space-between;align-items:center;gap:1rem;text-align:left;border-radius:14px;padding:.75rem .9rem;width:100%}
+.group-dishes button span{display:grid;gap:.1rem;min-width:0}
+.group-dishes button small{color:var(--muted);font-weight:500}
+.group-dishes button b{white-space:nowrap}
+@media(max-width:640px){
+ .app-shell header{gap:.6rem}
+ .logo{font-size:1rem}
+ .profile-chip{gap:.5rem}
+ .profile-chip span{max-width:38vw;font-size:.85rem}
+ .profile-chip button{padding:.5rem .8rem;min-height:40px}
+ .suggestions button,.suggestion-chips button{flex:0 1 auto;font-size:.85rem;padding:.5rem .8rem}
+ .tool-trace,.bubble{width:auto;max-width:100%}
+ .tool-trace{width:100%}
+}

@@ -305,7 +305,7 @@ function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmatio
           <p className="restaurant-name">{cart.restaurant?.name} • {cart.restaurant?.status_label} • {cart.eta_minutes} min</p>
           {cart.items.map((item) => (
             <div className="cart-item" key={item.dish.id}>
-              <div><strong>{item.dish.name}</strong><small>{money(item.dish.price)} • spice {item.dish.spice_level}/5 • {item.dish.veg_type}</small>
+              <div className="cart-item-info"><strong>{item.dish.name}</strong><small>{money(item.dish.price)} • spice {item.dish.spice_level}/5 • {item.dish.veg_type}</small>
               {!item.dish.safe_for_user && <small className="error">Not safe: {item.dish.safety_reasons.join('; ')}</small>}</div>
               <div className="qty">
                 <button onClick={() => changeQuantity(item, item.quantity - 1)}>−</button><span>{item.quantity}</span>
@@ -765,8 +765,7 @@ export default function App() {
       <header>
         <div className="logo">🛵 Twiggy Genie</div>
         <div className="profile-chip">
-          {user.name} • {user.city} • {user.diet}
-          {user.allergens?.length ? ` • no ${user.allergens.join(', ')}` : ''}
+          <span>{user.name} • {user.city} • {user.diet}{user.allergens?.length ? ` • no ${user.allergens.join(', ')}` : ''}</span>
           <button onClick={logout}>Log out</button>
         </div>
       </header>
