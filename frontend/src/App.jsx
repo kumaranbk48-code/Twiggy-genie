@@ -270,11 +270,45 @@ function AuthForm({ onAuth }) {
   );
 }
 
+function AssistantReply({ text, onSend }) {
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const hasYesNo = lines.some((l) => /reply yes/i.test(l));
+  const blocks = [];
+  let list = null;
+  for (const line of lines) {
+    if (/reply yes/i.test(line)) continue;
+    const bullet = line.match(/^(?:•|-|\*|\d+\.)\s*(.*)$/);
+    const plan = line.match(/^(Subtotal|Delivery|Total|ETA)\s*:\s*(.*)$/i);
+    const alt = line.match(/^(Closest safe alternative|Suggested)\s*:\s*(.*)$/i);
+    if (bullet) { if (!list) { list = []; blocks.push({ type: 'list', items: list }); } list.push(bullet[1]); continue; }
+    list = null;
+    if (plan) blocks.push({ type: 'plan', label: plan[1], value: plan[2] });
+    else if (alt) blocks.push({ type: 'plan', label: alt[1], value: alt[2] });
+    else blocks.push({ type: 'p', text: line });
+  }
+  return (
+    <>
+      {blocks.map((b, i) => b.type === 'list'
+        ? <ul key={i}>{b.items.map((item, j) => <li key={j}>{item}</li>)}</ul>
+        : b.type === 'plan'
+          ? <div className={`plan-row ${/^total$/i.test(b.label) ? 'plan-total' : ''}`} key={i}><span className="name">{b.label}</span><span className="amt">{b.value}</span></div>
+          : <p key={i}>{b.text}</p>)}
+      {hasYesNo && onSend && (
+        <div className="reply-actions">
+          <button className="yes" onClick={() => onSend('yes')}>Yes</button>
+          <button className="no" onClick={() => onSend('no')}>No</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 function ToolTrace({ tools }) {
   if (!tools?.length) return null;
+  tools = tools.filter((t, i) => tools.findIndex((x) => x.name === t.name && x.summary === t.summary) === i);
   return (
     <details className="tool-trace">
-      <summary>How Genie checked this ({tools.length} steps)</summary>
+      <summary>How Genie checked this · {tools.length} step{tools.length === 1 ? '' : 's'}</summary>
       {tools.map((tool, index) => (
         <div className="tool-row" key={`${tool.name}-${index}`}>
           <span>{tool.ok === false ? '⚠️' : '✓'} {{search_restaurants:'Searched restaurants',search_dishes:'Searched safe dishes',get_menu:'Checked menu',add_to_cart:'Added to cart',update_cart_item:'Updated quantity',remove_from_cart:'Removed item',clear_cart:'Started a fresh cart',view_cart:'Checked cart',preview_order:'Created preview',place_order:'Placed order',track_order:'Tracked order',cancel_order:'Cancelled order'}[tool.name] || tool.name}</span>
@@ -645,6 +679,7 @@ export default function App() {
   async function send(messageText) {
     const text = String(messageText || input).trim();
     if (!text || busy) return;
+    setChatError(null);
     setInput('');
     setVoiceText('');
     setBusy(true);
@@ -801,15 +836,15 @@ export default function App() {
           )}
           {messages.map((message, index) => (
               <div className={`message ${message.role}`} key={index}>
-                <div className="bubble">{message.text || (busy && index === messages.length - 1 ? '' : '')}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /></span>}</div>
+                <div className="bubble">{message.role === 'assistant' ? <AssistantReply text={message.text} onSend={send} /> : message.text}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /></span>}</div>
                 <ToolTrace tools={message.tools} />
               </div>
             ))}
             {chatError && (
               <div className="chat-error" role="alert">
-                <strong>⚠ Message did not send</strong>
-                <p>{chatError.message}</p>
-                <button onClick={() => send(chatError.retryText)}>↻ Retry</button>
+                <div className="err-head">⚠ Message not sent</div>
+                <p className="err-body">Couldn't reach the kitchen. Check your connection and try again.</p>
+                <button className="err-retry" onClick={() => { setMessages((old) => { const copy=[...old]; const idx=copy.map(m=>m.role+':'+m.text).lastIndexOf('user:'+chatError.retryText); if(idx>=0) copy.splice(idx,1); return copy; }); send(chatError.retryText); }}>Try again</button>
               </div>
             )}
             <div ref={bottomRef} />
@@ -828,11 +863,12 @@ export default function App() {
                 <span className={voiceState === 'listening' ? 'recording-dot' : ''} />
                 {voiceState === 'listening' ? `Listening… ${voiceSeconds}s` : 'Voice needs attention'}
               </div>
-              <p>{voiceText || 'Speak now. Your words will appear here before sending.'}</p>
+              <div className="meter">{Array.from({ length: 24 }).map((_, i) => <i key={i} style={{ height: `${6 + ((i * 7) % 14)}px` }} />)}</div>
+              <p className={`voice-text ${voiceText ? '' : 'empty'}`}>{voiceText || 'Speak now…'}</p>
               {voiceState === 'listening' && (
                 <div className="voice-actions">
-                  <button type="button" onClick={() => stopVoice(false)}>Stop</button>
-                  <button type="button" onClick={() => stopVoice(true)}>Cancel</button>
+                  <button type="button" className="stop" onClick={() => stopVoice(false)}>Stop</button>
+                  <button type="button" className="cancel" onClick={() => stopVoice(true)}>Cancel</button>
                 </div>
               )}
             </div>
@@ -856,7 +892,6 @@ export default function App() {
             <textarea rows={1} enterKeyHint="send" value={input} placeholder="Ask Genie for food…"
               onChange={(event) => { setInput(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }}
               onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); } }} />
-            <label className="speak-toggle"><input type="checkbox" checked={speak} onChange={(event) => setSpeak(event.target.checked)} /> Speak</label>
             {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}>Stop voice</button>}
             <button className="primary" disabled={busy || !input.trim()} title={!input.trim() ? 'Type a message first' : 'Send'}>{busy ? '…' : '↑'}</button>
           </form>
@@ -892,8 +927,8 @@ export default function App() {
             <div className="sheet-handle" />
             <div className="sheet-head">
               {sheet !== 'more' && sheet !== 'account' && sheet !== 'cart' ? <button className="sheet-back" aria-label="Back" onClick={() => setSheet('more')}>‹</button> : <span />}
-              <strong>{sheet === 'cart' ? 'Your cart' : sheet === 'account' ? 'Account' : sheet === 'more' ? 'More' : sheet}</strong>
-              <button className="sheet-close" aria-label="Close" onClick={() => setSheet(null)}>✕</button>
+              <strong>{{ cart: 'Your cart', account: 'Account', more: 'More', ideas: 'Ideas', group: 'Group order', order: 'Latest order' }[sheet] || sheet}</strong>
+              {['more','account','cart'].includes(sheet) && <button className="sheet-close" aria-label="Close" onClick={() => setSheet(null)}>✕</button>}
             </div>
             <div className="sheet-body">
               {sheet === 'cart' && <CartPanel cart={cart} token={token} onCart={setCart} onSend={(t)=>{setSheet(null);send(t);}} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} pendingSubstitution={pendingSubstitution} />}
@@ -902,7 +937,6 @@ export default function App() {
                   <button onClick={() => setSheet('ideas')}><span>💡 Ideas for you<small>Meal ideas for your city and weather</small></span><span>›</span></button>
                   <button onClick={() => setSheet('group')}><span>👥 Group order<small>Start or join with a code</small></span><span>›</span></button>
                   <button onClick={() => setSheet('order')}><span>🛵 Latest order<small>Track or cancel your order</small></span><span>›</span></button>
-                  <button onClick={() => setSheet('group')}><span>🧾 Group items<small>Items added by your group</small></span><span>›</span></button>
                 </div>
               )}
               {sheet === 'ideas' && <SuggestionsPanel token={token} onSend={(t)=>{setSheet(null);send(t);}} />}
