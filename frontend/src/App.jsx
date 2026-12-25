@@ -277,10 +277,18 @@ function AssistantReply({ text, onSend }) {
   let list = null;
   for (const line of lines) {
     if (/reply yes/i.test(line)) continue;
+    const parts = line.split(/\s*•\s*/).filter(Boolean);
+    const planParts = parts.map((part) => part.match(/^(Subtotal|Delivery|Total|ETA)\s*:\s*(.*)$/i)).filter(Boolean);
+    if (planParts.length && planParts.length >= parts.length - 1) {
+      list = null;
+      for (const plan of planParts) blocks.push({ type: 'plan', label: plan[1], value: plan[2] });
+      continue;
+    }
     const bullet = line.match(/^(?:•|-|\*|\d+\.)\s*(.*)$/);
     const plan = line.match(/^(Subtotal|Delivery|Total|ETA)\s*:\s*(.*)$/i);
     const alt = line.match(/^(Closest safe alternative|Suggested)\s*:\s*(.*)$/i);
-    if (bullet) { if (!list) { list = []; blocks.push({ type: 'list', items: list }); } list.push(bullet[1]); continue; }
+    if ((plan || alt) && !bullet) { /* handled below */ }
+    else if (bullet) { if (!list) { list = []; blocks.push({ type: 'list', items: list }); } list.push(bullet[1]); continue; }
     list = null;
     if (plan) blocks.push({ type: 'plan', label: plan[1], value: plan[2] });
     else if (alt) blocks.push({ type: 'plan', label: alt[1], value: alt[2] });
@@ -755,10 +763,8 @@ export default function App() {
       else recognitionRef.current.stop();
     }
     setVoiceState('idle');
-    if (cancel) {
-      setVoiceText('');
-      setInput('');
-    }
+    if (cancel) setVoiceText('');
+    else if (voiceText) setInput(voiceText);
   }
 
   function startVoice() {
@@ -776,7 +782,6 @@ export default function App() {
       let transcript = '';
       for (const result of event.results) transcript += result[0].transcript;
       setVoiceText(transcript);
-      setInput(transcript);
     };
     recognition.onerror = (event) => {
       clearInterval(voiceTimerRef.current);

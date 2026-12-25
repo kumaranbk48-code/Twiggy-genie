@@ -296,3 +296,15 @@ body{font-size:15px}
  .chat-error .err-body{margin-top:4px;font-size:13px;line-height:18px;color:#7F1D1D}
  .chat-error .err-retry{margin:12px 0 0;width:100%;height:44px;border-radius:12px;background:#B91C1C;color:#FFF;font-size:15px;font-weight:600;border:0}
 }
+@media(max-width:767px){
+ .chat-error{display:block}
+ .chat-error .err-retry{width:100%;height:44px;border-radius:12px;background:#B91C1C;color:#FFF;font-size:15px;font-weight:600;border:0;margin-left:0}
+ .sheet-head{display:grid;grid-template-columns:44px 1fr 44px;align-items:center}
+ .sheet-head strong{grid-column:2;text-align:center;font-size:17px;font-weight:700}
+ .sheet-body .card>h2,.sheet-body .panel-title h2{display:none}
+ .plan-row .name{flex:0 0 auto;white-space:nowrap}
+ .plan-row .amt{flex:1 1 auto;min-width:0;text-align:right}
+ .voice-box.error{border-color:#FECACA;background:#FEF2F2}
+ button.cart-bar{min-height:52px;border-radius:14px}
+ .sheet-body button:not(.primary){border-radius:14px;min-height:44px}
+}

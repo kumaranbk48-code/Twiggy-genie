@@ -139,6 +139,24 @@ export class GenieAgent {
       else if (intent.action === 'edit_cart') result = await this.editCart(user, intent, state, tools);
       else result = await this.order(user, intent, state, tools);
 
+      // Answer an allergen question in the first line, before any suggestion.
+      const allergenMatch = text.toLowerCase().match(/\b(peanut|gluten|dairy|egg|soy|shellfish|tree nut|nut)s?\b/);
+      const asksAllergen = allergenMatch && /(does|is|have|has|contain|free|allergic|coeliac|celiac)/i.test(text);
+      if (asksAllergen && intent.query) {
+        const allergen = allergenMatch[1] === 'nut' ? 'peanut' : allergenMatch[1];
+        const found = this.commerce.searchDishes(user, { query: intent.query, limit: 5 }).dishes || [];
+        const dish = found[0];
+        const dishName = dish ? dish.name : intent.query;
+        const known = dish && Array.isArray(dish.allergens);
+        const contains = known && dish.allergens.includes(allergen);
+        const answer = !known
+          ? `I cannot confirm the ${dishName} is ${allergen}-free: the menu has no ingredient data for it.`
+          : contains
+            ? `The ${dishName} contains ${allergen} in the ingredients we have, so I will not add it.`
+            : `The ${dishName} is free of ${allergen} in the ingredients we have.`;
+        result.reply = `${answer}\n${result.reply.replace(/safe alternative/gi, 'alternative').replace(/safe option/gi, 'option')}`;
+      }
+
       result.llm_usage = llmUsage;
       return result;
     } finally {
