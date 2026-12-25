@@ -36,6 +36,8 @@ function LocationField({ value, onChange }) {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [chatError, setChatError] = useState(null);
+  const [meter, setMeter] = useState(Array(24).fill(6));
+  const [showJump, setShowJump] = useState(false);
   useEffect(() => {
     document.body.classList.toggle('sheet-open', Boolean(sheet));
     const onKey = (e) => { if (e.key === 'Escape') setSheet(null); };
@@ -124,6 +126,8 @@ function AuthForm({ onAuth }) {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [chatError, setChatError] = useState(null);
+  const [meter, setMeter] = useState(Array(24).fill(6));
+  const [showJump, setShowJump] = useState(false);
   useEffect(() => {
     document.body.classList.toggle('sheet-open', Boolean(sheet));
     const onKey = (e) => { if (e.key === 'Escape') setSheet(null); };
@@ -571,6 +575,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [chatError, setChatError] = useState(null);
+  const [meter, setMeter] = useState(Array(24).fill(6));
+  const [showJump, setShowJump] = useState(false);
   useEffect(() => {
     document.body.classList.toggle('sheet-open', Boolean(sheet));
     const onKey = (e) => { if (e.key === 'Escape') setSheet(null); };
@@ -795,6 +801,21 @@ export default function App() {
       setVoiceState((state) => (state === 'listening' ? 'idle' : state));
     };
     recognitionRef.current = recognition;
+    navigator.mediaDevices?.getUserMedia({ audio: true }).then((stream) => {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = ctx.createAnalyser();
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      const tick = () => {
+        analyser.getByteTimeDomainData(data);
+        let sum = 0; for (const v of data) sum += ((v - 128) / 128) ** 2;
+        const rms = Math.sqrt(sum / data.length);
+        setMeter(Array.from({ length: 24 }, (_, i) => Math.min(20, 4 + Math.round(rms * 16 * (0.6 + (i % 5) / 5)))));
+        if (recognitionRef.current) requestAnimationFrame(tick);
+        else stream.getTracks().forEach((t) => t.stop());
+      };
+      tick();
+    }).catch(() => {});
     setVoiceText('');
     setVoiceSeconds(0);
     setVoiceState('listening');
@@ -828,7 +849,7 @@ export default function App() {
 
       <section className="layout">
         <div className="card chat-card">
-          <div className="messages">
+          <div className="messages" onScroll={(e) => { const el = e.currentTarget; setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > 80); }}>
             {messages.length <= 1 && (
             <div className="empty-state">
               <h2>What are you craving?</h2><p>Tell Genie what you feel like eating. It checks your diet, allergens and budget first.</p>
@@ -868,7 +889,7 @@ export default function App() {
                 <span className={voiceState === 'listening' ? 'recording-dot' : ''} />
                 {voiceState === 'listening' ? `Listening… ${voiceSeconds}s` : 'Voice needs attention'}
               </div>
-              <div className="meter">{Array.from({ length: 24 }).map((_, i) => <i key={i} style={{ height: `${6 + ((i * 7) % 14)}px` }} />)}</div>
+              <div className="meter">{Array.from({ length: 24 }).map((_, i) => <i key={i} style={{ height: `${meter[i]}px` }} />)}</div>
               <p className={`voice-text ${voiceText ? '' : 'empty'}`}>{voiceText || 'Speak now…'}</p>
               {voiceState === 'listening' && (
                 <div className="voice-actions">
@@ -880,6 +901,7 @@ export default function App() {
           )}
 
           <div className="chat-dock">
+            {showJump && <button type="button" className="jump-latest" onClick={() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); setShowJump(false); }}>Jump to latest</button>}
             <button type="button" className="cart-bar" onClick={() => setSheet('cart')}><span className="cart-icon">🛒</span>
               {cart?.items?.length ? <><span className="cart-count">{cart.items.reduce((n,i)=>n+i.quantity,0)} item{cart.items.reduce((n,i)=>n+i.quantity,0)>1?'s':''}</span><strong>{money(cart.total)}</strong></> : <span className="cart-count">Cart empty</span>}
               <span className="cart-view">View cart ›</span>
@@ -929,7 +951,7 @@ export default function App() {
         <>
           <div className="sheet-backdrop" onClick={() => setSheet(null)} />
           <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet}>
-            <div className="sheet-handle" />
+            <div className="sheet-handle" onTouchStart={(e) => { e.currentTarget.dataset.y = e.touches[0].clientY; }} onTouchEnd={(e) => { if (e.changedTouches[0].clientY - Number(e.currentTarget.dataset.y || 0) > 120) setSheet(null); }} />
             <div className="sheet-head">
               {sheet !== 'more' && sheet !== 'account' && sheet !== 'cart' ? <button className="sheet-back" aria-label="Back" onClick={() => setSheet('more')}>‹</button> : <span />}
               <strong>{{ cart: 'Your cart', account: 'Account', more: 'More', ideas: 'Ideas', group: 'Group order', order: 'Latest order' }[sheet] || sheet}</strong>

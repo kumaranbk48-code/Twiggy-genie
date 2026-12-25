@@ -308,3 +308,8 @@ body{font-size:15px}
  button.cart-bar{min-height:52px;border-radius:14px}
  .sheet-body button:not(.primary){border-radius:14px;min-height:44px}
 }
+@media(max-width:767px){
+ .jump-latest{justify-self:center;min-height:44px;border-radius:999px;background:var(--brand);color:#fff;border:0;padding:0 18px;font-weight:700}
+ .skeleton-row{height:16px;border-radius:12px;background:#f0f0ef;animation:skeleton-pulse 1.4s infinite}
+ @keyframes skeleton-pulse{0%,100%{opacity:.6}50%{opacity:1}}
+}
