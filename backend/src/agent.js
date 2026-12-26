@@ -231,6 +231,17 @@ export class GenieAgent {
           quantity_stated: true };
       }
 
+      // Vague request: ask one question, propose nothing. Deterministic in
+      // code so the model cannot guess a dish.
+      const hasConstraint = intent.query || intent.cuisine || intent.budget
+        || intent.diet || intent.extra_allergens?.length || intent.min_spice
+        || intent.max_spice != null || intent.max_eta_minutes || intent.restaurant_name
+        || /dessert|main|bread|rice|side|drink|biryani|dosa|pizza|burger|paneer|chicken|veg|jain|spicy|under|budget|₹|rs\b/i.test(text);
+      if (intent.action === 'order' && !hasConstraint) {
+        intent = { ...intent, action: 'clarify',
+          clarifying_question: 'What are you in the mood for — a main, a dessert, or a drink, and any budget?' };
+      }
+
       let result;
       if (intent.action === 'help') result = await this.help(user, tools);
       else if (intent.action === 'clarify') result = await this.clarify(user, state, tools, intent.clarifying_question);
@@ -582,6 +593,7 @@ export class GenieAgent {
     const portions = intent.total_portions || (intent.distinct_dishes > 1 ? intent.distinct_dishes : intent.quantity);
     const maxDishPrice = budget ? Math.max(50, Math.floor((budget - 20) / Math.max(1, portions))) : undefined;
     const args = {
+      city: overrides.city,
       query: ('query' in overrides ? overrides.query : intent.query) || undefined,
       cuisine: ('cuisine' in overrides ? overrides.cuisine : intent.cuisine) || undefined,
       open_only: true,
@@ -894,6 +906,8 @@ export class GenieAgent {
         cuisine: null,
         note: note || `I could not find that exact option open in ${user.city}, so here is an alternative:`,
       });
+      fallbacks.push({ query: intent.query, cuisine: intent.cuisine, city: 'any', max_price: intent.budget ? Math.floor(intent.budget / Math.max(1, intent.quantity || 1)) : undefined,
+        note: `I widened the search beyond ${user.city} and found this:` });
       if (intent.budget) {
         // Budget-only failure: offer the dish with overage, never refuse.
         fallbacks.push({ max_price: 100000, note: `Nothing fits your ${money(intent.budget)} budget, so here is the closest dish with its overage stated. Want it anyway?` });
