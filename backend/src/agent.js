@@ -76,11 +76,14 @@ function splitPortions(totalPortions, dishCount) {
   });
 }
 
+const ALLERGEN_WORDS = { tree_nut: 'tree nuts', peanut: 'peanuts', gluten: 'gluten', dairy: 'dairy', egg: 'egg', soy: 'soy', shellfish: 'shellfish' };
+function allergenWord(allergen) { return ALLERGEN_WORDS[allergen] || String(allergen).replaceAll('_', ' '); }
+
 function allergenStatus(dish, allergens) {
   if (!allergens?.length) return null;
   return allergens.map((allergen) => (dish.allergens?.includes(allergen)
-    ? `${allergen}: listed in the ingredients`
-    : `${allergen}: not in the listed ingredients`)).join('; ');
+    ? `${allergenWord(allergen)}: listed in the ingredients`
+    : `${allergenWord(allergen)}: not in the listed ingredients`)).join('; ');
 }
 
 // Structured card data the frontend renders with an Add button.
@@ -125,7 +128,7 @@ function constraintNote(user, intent) {
   const diet = intent.diet || user.diet;
   if (diet) notes.push(`diet: ${diet}`);
   const allergens = [...new Set([...(user.allergens || []), ...(intent.extra_allergens || [])])];
-  if (allergens.length) notes.push(`avoiding ${allergens.join(', ')}`);
+  if (allergens.length) notes.push(`avoiding ${allergens.map(allergenWord).join(', ')}`);
   if (intent.budget) notes.push(`${intent.budget_carried ? 'previous ' : ''}budget ${money(intent.budget)}`);
   else if (user.budget) notes.push(`saved budget ${money(user.budget)}`);
   if (intent.max_eta_minutes) notes.push(`ETA within ${intent.max_eta_minutes} min`);
@@ -620,6 +623,7 @@ export class GenieAgent {
       const status = allergenStatus(item.dish, allergens);
       return `• ${item.quantity} × ${item.dish.name} (${item.dish.restaurant_name}) — ${money(item.dish.price * item.quantity)}${status ? ` • ${status}` : ''}`;
     });
+    lines.push(`• Subtotal: ${money(estimate.subtotal ?? items.reduce((sum, item) => sum + item.dish.price * item.quantity, 0))}`);
     lines.push(`• Delivery: ${estimate.delivery_fee ? money(estimate.delivery_fee) : 'Free'}`);
     lines.push(`• Total: ${money(estimate.total)} • ETA: ${estimate.eta_minutes} min`);
 

@@ -315,12 +315,12 @@ function AssistantReply({ text, onSend, dishes, confirmationLabel, nextAction, n
     else if (bullet) { if (!list) { list = []; blocks.push({ type: 'list', items: list }); } list.push(bullet[1]); continue; }
     list = null;
     if (plan) blocks.push({ type: 'plan', label: plan[1], value: plan[2] });
-    else if (alt) blocks.push({ type: 'plan', label: alt[1], value: alt[2] || '__NEXT_BULLET__' });
+    else if (alt) blocks.push({ type: 'plan', label: alt[1], value: alt[2] || '', pendingValue: !alt[2] });
     else blocks.push({ type: 'p', text: line });
   }
   return (
     <>
-      {blocks.map((b, i) => b.type === 'list'
+      {blocks.filter((b) => b.type !== 'plan' || (b.value && !b.value.startsWith('__'))).map((b, i) => b.type === 'list'
         ? <ul key={i}>{b.items.map((item, j) => <li key={j}>{item}</li>)}</ul>
         : b.type === 'plan'
           ? <div className={`plan-row ${/^total$/i.test(b.label) ? 'plan-total' : ''} ${b.value.length > 40 ? 'plan-alt' : ''}`} key={i}><span className="name label">{b.label}</span><span className="amt value">{b.value}</span></div>

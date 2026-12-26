@@ -516,8 +516,8 @@ test('Round 3: distinct dishes, exact portions and budget including delivery', a
   assert.match(noPeanut.reply, /did not state portions, so I planned 1 portion of each/);
   for (const dish of noPeanut.dishes) {
     assert.ok(!dish.allergens.includes('peanut'));
-    assert.match(dish.allergen_status, /peanut: not in the listed ingredients/);
-    assert.match(noPeanut.reply, new RegExp(`${dish.name.replace(/[()]/g, '\\$&')}.*peanut: not in the listed ingredients`));
+    assert.match(dish.allergen_status, /peanuts: not in the listed ingredients/);
+    assert.match(noPeanut.reply, new RegExp(`${dish.name.replace(/[()]/g, '\\$&')}.*peanuts: not in the listed ingredients`));
   }
 });
 
