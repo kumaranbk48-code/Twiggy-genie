@@ -125,9 +125,7 @@ export function createApp(options = {}) {
             allowDevLink: false,
           }).catch(() => null);
         }
-        return res.status(201).json({
-          message: 'Account ready. Log in with your email and password.',
-        });
+        return res.status(409).json({ error: { code: 'EMAIL_EXISTS', message: 'That email already has an account. Log in instead.' } });
       }
       if (address && (lat === undefined || lng === undefined)) {
         const location = await validateAddress({ address, city }, options.locationProvider);

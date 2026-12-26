@@ -294,7 +294,7 @@ function DishCards({ dishes, onSend }) {
   );
 }
 
-function AssistantReply({ text, onSend, dishes, confirmationLabel, nextAction, needsConfirmation }) {
+function AssistantReply({ text, onSend, dishes, confirmationLabel, nextAction, needsConfirmation, isLatest }) {
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
   const hasYesNo = lines.some((l) => /reply yes/i.test(l));
   const blocks = [];
@@ -326,7 +326,7 @@ function AssistantReply({ text, onSend, dishes, confirmationLabel, nextAction, n
           ? <div className={`plan-row ${/^total$/i.test(b.label) ? 'plan-total' : ''} ${b.value.length > 40 ? 'plan-alt' : ''}`} key={i}><span className="name label">{b.label}</span><span className="amt value">{b.value}</span></div>
           : <p key={i}>{b.text}</p>)}
       <DishCards dishes={dishes} onSend={onSend} />
-      {(hasYesNo || needsConfirmation) && onSend && (
+      {isLatest && (hasYesNo || needsConfirmation) && onSend && (
         <div className="reply-actions">
           <button className="yes" onClick={() => onSend(nextAction === 'place_order' ? 'place this order' : 'yes')}>
             {confirmationLabel || 'Yes'}
@@ -929,7 +929,7 @@ export default function App() {
           )}
           {messages.map((message, index) => (
               <div className={`message ${message.role}`} key={index}>
-                <div className="bubble">{message.role === 'assistant' ? <AssistantReply text={message.text} onSend={send} dishes={message.dishes} confirmationLabel={message.confirmationLabel} nextAction={message.nextAction} needsConfirmation={message.needsConfirmation} /> : message.text}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /></span>}</div>
+                <div className="bubble">{message.role === 'assistant' ? <AssistantReply text={message.text} onSend={send} dishes={message.dishes} confirmationLabel={message.confirmationLabel} nextAction={message.nextAction} needsConfirmation={message.needsConfirmation} isLatest={index === messages.length - 1} /> : message.text}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /></span>}</div>
                 <ToolTrace tools={message.tools} />
               </div>
             ))}

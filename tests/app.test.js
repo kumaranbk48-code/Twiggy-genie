@@ -387,7 +387,7 @@ test('production auth does not leak links, enumerate emails, or accept weak pass
     method: 'POST',
     body: { name: 'Secure', email: 'secure@example.com', password: 'secret123', city: 'Bengaluru' },
   });
-  assert.equal(duplicate.status, 201);
+  assert.equal(duplicate.status, 409);
   assert.equal(duplicate.data.token, undefined);
 
   const forgot = await request(base, '/api/auth/forgot-password', {

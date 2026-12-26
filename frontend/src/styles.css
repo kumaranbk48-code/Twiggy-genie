@@ -339,3 +339,6 @@ body{font-size:15px}
  .message.assistant .bubble .plan-row.plan-alt .label{display:block;width:100%;white-space:normal}
  .message.assistant .bubble .plan-row.plan-alt .value{display:block;width:100%;margin-top:4px;text-align:left}
 }
+.plan-row{display:flex;justify-content:space-between;gap:16px;padding:4px 0}
+.plan-row .amt{text-align:right}
+.plan-row.plan-total{font-weight:700;font-size:16px;color:#1C1917;border-top:1px solid #E7E5E4;margin-top:4px;padding-top:8px}
