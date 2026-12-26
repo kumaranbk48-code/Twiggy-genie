@@ -21,6 +21,8 @@ function cleanIntent(raw, message) {
     cuisine: intent.cuisine ? String(intent.cuisine).trim() : null,
     restaurant_name: intent.restaurant_name ? String(intent.restaurant_name).trim() : null,
     quantity: Math.min(20, Math.max(1, Number(intent.quantity) || 1)),
+    distinct_dishes: intent.distinct_dishes ? Math.min(10, Math.max(1, Number(intent.distinct_dishes))) : null,
+    total_portions: intent.total_portions ? Math.min(40, Math.max(1, Number(intent.total_portions))) : null,
     budget: intent.budget ? Number(intent.budget) : null,
     max_eta_minutes: intent.max_eta_minutes ? Number(intent.max_eta_minutes) : null,
     min_spice: intent.min_spice === null || intent.min_spice === undefined ? null : Number(intent.min_spice),
@@ -55,14 +57,16 @@ export async function parseIntentWithLlm(message, user, context = {}) {
         role: 'system',
         content: `You extract one food-ordering intent as JSON only. Do not order anything yourself.
 Allowed actions: ${ACTIONS.join(', ')}.
-Fields: action, query, cuisine, restaurant_name, quantity, budget, max_eta_minutes,
+Fields: action, query, cuisine, restaurant_name, quantity, distinct_dishes, total_portions, budget, max_eta_minutes,
 min_spice, max_spice, extra_allergens, diet, edit_type, order_id, clarifying_question.
 Edit types: set_quantity, add_one, remove, swap, clear.
 User profile: diet=${user.diet}, allergens=${JSON.stringify(user.allergens)}, city=${user.city}, budget=${user.budget}.
 Current cart/context: ${JSON.stringify(context)}.
 Rules:
 - Understand English and Hinglish.
-- "for two" means quantity 2. "make it two" is edit_cart/set_quantity.
+- "for two" means quantity 2 for one dish. "make it two" is edit_cart/set_quantity.
+- "two different dishes" means distinct_dishes=2. "dinner for 2, two different dishes" means distinct_dishes=2 and total_portions=2 (1 portion of each, not 2 of each). If no portions are stated for different dishes, total_portions=null.
+- "just one dabeli" means query="dabeli", quantity=1, distinct_dishes=1, total_portions=1. Never raise quantity to fill a budget.
 - "add <dish name>" is action=order with query=<dish name>, never edit_cart. edit_cart/add_one is only for "add one more" / "one more" with no new dish named.
 - "no onion" / "without onion" means extra_allergens includes "onion". "no garlic" means extra_allergens includes "garlic".
 - "swap/replace/change ... less spicy/cheaper" is edit_cart/swap.

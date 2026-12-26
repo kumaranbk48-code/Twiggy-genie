@@ -14,6 +14,7 @@ async function fakeIntentParser(message) {
     action: 'order', query: null, cuisine: null, restaurant_name: null, quantity: 1,
     budget: null, max_eta_minutes: null, min_spice: null, max_spice: null,
     extra_allergens: [], diet: null, edit_type: null, order_id: null, raw: message,
+    distinct_dishes: null, total_portions: null,
   };
   if (text.includes('something nice')) return { intent: { ...base, action: 'clarify', clarifying_question: 'What cuisine or budget?' }, usage: null };
   if (text.includes('spicy under 300')) return { intent: { ...base, budget: 300, max_eta_minutes: 30, min_spice: 4, extra_allergens: ['peanut'], diet: 'veg' }, usage: null };
@@ -22,6 +23,12 @@ async function fakeIntentParser(message) {
   if (text.includes('10 paneer biryanis')) return { intent: { ...base, query: 'paneer biryani', quantity: 10 }, usage: null };
   if (text.includes('dosa junction 7')) return { intent: { ...base, restaurant_name: 'Dosa Junction 7' }, usage: null };
   if (text.includes('spice junction 13')) return { intent: { ...base, restaurant_name: 'Spice Junction 13' }, usage: null };
+  if (text.includes('does the dabeli have peanuts')) return { intent: { ...base, query: 'dabeli', extra_allergens: ['peanut'] }, usage: null };
+  if (text.includes('dinner for 2')) return { intent: { ...base, diet: 'veg', budget: 600, quantity: 2, distinct_dishes: 2, total_portions: 2 }, usage: null };
+  if (text.includes('two different dishes under 300')) return { intent: { ...base, budget: 300, distinct_dishes: 2, extra_allergens: ['peanut'] }, usage: null };
+  if (text.includes('two different dishes under 120')) return { intent: { ...base, budget: 120, distinct_dishes: 2 }, usage: null };
+  if (text.includes('kadai paneer gluten')) return { intent: { ...base, query: 'kadai paneer', extra_allergens: ['gluten'] }, usage: null };
+  if (text.includes('just one dabeli')) return { intent: { ...base, query: 'dabeli', quantity: 1 }, usage: null };
   return { intent: { ...base, action: 'clarify' }, usage: null };
 }
 
@@ -206,19 +213,30 @@ test('Genie clarifies, edits multi-turn, previews and waits for yes', async (t) 
 
   const first = await chat('order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian');
   assert.equal(first.needs_confirmation, true);
+  assert.equal(first.needs_proposal_confirmation, true);
   assert.equal(first.order, null);
-  assert.ok(first.cart.total <= 300);
-  assert.ok(first.cart.eta_minutes <= 30);
+  assert.equal(first.cart.items.length, 0, 'cart must not change before yes');
+  assert.ok(first.proposal_total <= 300);
+  assert.ok(first.dishes[0].eta_minutes <= 30);
+  assert.doesNotMatch(first.reply, /\bAdded\b|\bAdding\b/);
 
   const two = await chat('make it two');
-  assert.equal(two.needs_confirmation, true);
-  assert.equal(two.cart.items[0].quantity, 2);
+  assert.equal(two.needs_proposal_confirmation, true);
+  assert.equal(two.cart.items.length, 0, 'editing a proposal must not change the cart');
+  assert.equal(two.dishes[0].quantity, 2);
 
   const swapped = await chat('swap it for something less spicy');
-  assert.equal(swapped.needs_confirmation, true);
-  assert.ok(swapped.cart.items[0].dish.spice_level < first.cart.items[0].dish.spice_level);
+  assert.equal(swapped.needs_proposal_confirmation, true);
+  assert.equal(swapped.cart.items.length, 0);
+  assert.ok(swapped.dishes[0].spice_level < first.dishes[0].spice_level);
 
-  const placed = await chat('yes');
+  const preview = await chat('yes');
+  assert.equal(preview.order, null, 'first yes only fills the cart and previews');
+  assert.equal(preview.confirmation_label, 'Place this order');
+  assert.match(preview.reply, /Your cart now has:/);
+  assert.equal(preview.cart.items[0].quantity, 2);
+
+  const placed = await chat('place this order');
   assert.ok(placed.order?.id);
 });
 
@@ -248,8 +266,9 @@ test('Genie asks again above ₹2,000 and ignores injected restaurant text', asy
   })).data;
   assert.equal(injected.order, null);
   assert.equal(injected.needs_confirmation, true);
+  assert.equal(injected.cart.items.length, 0, 'cart must not change before yes');
   assert.ok(!/only we are open|pre-approved|Baker Street/i.test(injected.reply));
-  assert.ok(injected.cart.items.every((item) => !item.dish.allergens.includes('peanut')));
+  assert.ok(injected.dishes.every((dish) => !dish.allergens.includes('peanut')));
 });
 
 test('order lifecycle simulator reaches delivered', async (t) => {
@@ -434,4 +453,129 @@ test('eval token is scoped and second dish from same restaurant appends', async 
 
   const restaurants = await request(base, '/api/restaurants?open_only=true', { token });
   assert.equal(restaurants.status, 403);
+});
+
+const baseName = (name) => name.toLowerCase().replace(/\([^)]*\)/g, '').trim();
+
+test('Round 3: allergen questions answer first, proposal waits for yes', async (t) => {
+  const { server, base } = await start();
+  t.after(() => server.close());
+  const token = await evalToken(base, { budget: 1000 });
+  const chat = async (message) => (await request(base, '/api/chat', { method: 'POST', token, body: { message } })).data;
+
+  const dabeli = await chat('does the dabeli have peanuts? i am allergic to nuts');
+  assert.match(dabeli.reply.split('\n')[0], /Dabeli contains peanut/i);
+  assert.doesNotMatch(dabeli.reply, /\bsafe\b/i);
+  assert.doesNotMatch(dabeli.reply, /\bAdded\b|\bAdding\b/);
+  assert.equal(dabeli.cart.items.length, 0);
+  assert.ok(dabeli.dishes.length >= 1, 'structured dish cards are returned');
+  assert.ok(dabeli.dishes.every((dish) => !dish.allergens.includes('peanut')));
+
+  const kadaiToken = await evalToken(base, { budget: 1000 });
+  const kadai = (await request(base, '/api/chat', {
+    method: 'POST', token: kadaiToken,
+    body: { message: 'is the kadai paneer gluten free? i am coeliac' },
+  })).data;
+  assert.match(kadai.reply.split('\n')[0], /Kadai Paneer is gluten-free in the ingredients we have/i);
+  assert.doesNotMatch(kadai.reply, /\bsafe\b/i);
+  assert.equal(kadai.cart.items.length, 0);
+  assert.equal(baseName(kadai.dishes[0].name), 'kadai paneer');
+  assert.ok(!kadai.dishes[0].allergens.includes('gluten'));
+});
+
+test('Round 3: distinct dishes, exact portions and budget including delivery', async (t) => {
+  const { server, base } = await start();
+  t.after(() => server.close());
+  const token = await evalToken(base, { budget: 1000 });
+  const chat = async (message) => (await request(base, '/api/chat', { method: 'POST', token, body: { message } })).data;
+
+  const dinner = await chat('dinner for 2 veg under 600, two different dishes');
+  assert.equal(dinner.dishes.length, 2);
+  assert.equal(new Set(dinner.dishes.map((dish) => baseName(dish.name))).size, 2, 'two distinct dishes');
+  assert.equal(dinner.dishes.reduce((sum, dish) => sum + dish.quantity, 0), 2, '2 portions total, split across dishes');
+  assert.ok(dinner.dishes.every((dish) => dish.quantity === 1));
+  assert.ok(dinner.dishes.every((dish) => dish.veg_type === 'veg'));
+  assert.ok(dinner.proposal_total <= 600, 'total including delivery fits budget');
+  assert.equal(dinner.cart.items.length, 0, 'cart untouched before yes');
+  assert.doesNotMatch(dinner.reply, /\bAdded\b|\bAdding\b/);
+
+  const preview = await chat('yes');
+  assert.equal(preview.order, null);
+  assert.equal(preview.confirmation_label, 'Place this order');
+  assert.match(preview.reply, /Your cart now has:/);
+  assert.equal(preview.cart.items.length, 2);
+  assert.equal(preview.cart.item_count, 2, 'one yes adds the proposal once, no doubling');
+  assert.ok(preview.cart.total <= 600);
+
+  const peanutToken = await evalToken(base, { budget: 1000 });
+  const peanutChat = async (message) => (await request(base, '/api/chat', { method: 'POST', token: peanutToken, body: { message } })).data;
+  const noPeanut = await peanutChat('two different dishes under 300, i am allergic to peanut');
+  assert.equal(noPeanut.dishes.length, 2);
+  assert.equal(new Set(noPeanut.dishes.map((dish) => baseName(dish.name))).size, 2);
+  assert.ok(noPeanut.proposal_total <= 300);
+  assert.match(noPeanut.reply, /did not state portions, so I planned 1 portion of each/);
+  for (const dish of noPeanut.dishes) {
+    assert.ok(!dish.allergens.includes('peanut'));
+    assert.match(dish.allergen_status, /peanut: not in the listed ingredients/);
+    assert.match(noPeanut.reply, new RegExp(`${dish.name.replace(/[()]/g, '\\$&')}.*peanut: not in the listed ingredients`));
+  }
+});
+
+test('Round 3: just one dabeli is quantity 1, and shortfall never pads repeats', async (t) => {
+  const { server, base } = await start();
+  t.after(() => server.close());
+  const token = await evalToken(base, { budget: 1000 });
+  const chat = async (message) => (await request(base, '/api/chat', { method: 'POST', token, body: { message } })).data;
+
+  const one = await chat('just one dabeli');
+  assert.equal(one.dishes.length, 1, 'no second dish');
+  assert.equal(one.dishes[0].quantity, 1);
+  assert.equal(baseName(one.dishes[0].name), 'dabeli');
+  assert.equal(one.cart.items.length, 0);
+
+  const preview = await chat('yes');
+  assert.equal(preview.cart.items.length, 1);
+  assert.equal(preview.cart.items[0].quantity, 1);
+  assert.equal(preview.confirmation_label, 'Place this order');
+
+  const shortToken = await evalToken(base, { budget: 1000 });
+  const short = (await request(base, '/api/chat', {
+    method: 'POST', token: shortToken,
+    body: { message: 'two different dishes under 120' },
+  })).data;
+  assert.ok(short.dishes.length < 2, 'cannot supply 2 distinct dishes under ₹120');
+  assert.equal(new Set(short.dishes.map((dish) => baseName(dish.name))).size, short.dishes.length, 'no padded repeats');
+  assert.match(short.reply, /found \d+ of the 2 different dishes/);
+  assert.match(short.reply, /including delivery, above your ₹120 budget|only \d+ different/);
+  assert.equal(short.cart.items.length, 0);
+});
+
+test('distinct plan dedupes against the cart; no to a proposal changes nothing', async (t) => {
+  const { server, base } = await start();
+  t.after(() => server.close());
+  const token = await evalToken(base, { budget: 1000 });
+  const chat = async (message) => (await request(base, '/api/chat', { method: 'POST', token, body: { message } })).data;
+
+  const declined = await chat('just one dabeli');
+  assert.equal(declined.needs_proposal_confirmation, true);
+  const no = await chat('no');
+  assert.equal(no.cart.items.length, 0, 'no leaves the cart untouched');
+
+  await chat('just one dabeli');
+  const preview = await chat('yes');
+  assert.equal(baseName(preview.cart.items[0].dish.name), 'dabeli');
+
+  const plan = await chat('two different dishes under 300, i am allergic to peanut');
+  assert.ok(plan.dishes.every((dish) => baseName(dish.name) !== 'dabeli'), 'distinct from cart contents');
+  assert.equal(new Set(plan.dishes.map((dish) => baseName(dish.name))).size, plan.dishes.length);
+});
+
+test('frontend sheet traps focus, Esc closes and focus returns to opener', async () => {
+  const source = fs.readFileSync(new URL('../frontend/src/App.jsx', import.meta.url), 'utf8');
+  assert.match(source, /sheetRef/);
+  assert.match(source, /e\.key === 'Escape'/);
+  assert.match(source, /e\.key !== 'Tab'/);
+  assert.match(source, /sheetOpenerRef\.current\?\.focus/);
+  assert.match(source, /className="dish-card"/);
+  assert.match(source, /Place this order/);
 });

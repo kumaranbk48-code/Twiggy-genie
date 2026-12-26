@@ -525,6 +525,27 @@ export class Commerce {
     };
   }
 
+  // Price a proposal without touching the cart, so Genie can ask before
+  // anything changes. Delivery uses the same formula as viewCart.
+  estimateProposal(user, items, existingCart = null) {
+    const restaurantId = items[0]?.dish?.restaurant_id || existingCart?.restaurant?.id;
+    const restaurant = restaurantId ? this.restaurantRow(restaurantId) : null;
+    const newSubtotal = items.reduce((sum, item) => sum + item.dish.price * item.quantity, 0);
+    const subtotal = newSubtotal + (existingCart?.subtotal || 0);
+    const travel = restaurant ? travelMinutes(user, restaurant) : { distance_km: 0, travel_minutes: 0 };
+    const fee = deliveryFee(subtotal, travel.distance_km);
+    const prep = Math.max(
+      ...(items.map((item) => item.dish.prep_minutes || 0)),
+      ...(existingCart?.items?.map((item) => item.dish.prep_minutes || 0) || [0]),
+    );
+    return {
+      subtotal,
+      delivery_fee: fee,
+      total: subtotal + fee,
+      eta_minutes: items.length || existingCart?.items?.length ? prep + travel.travel_minutes : null,
+    };
+  }
+
   cartHash(userId) {
     const rows = this.cartRows(userId).map((row) => [row.id, row.quantity, row.price]);
     const cart = this.ensureCart(userId);

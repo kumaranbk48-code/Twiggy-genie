@@ -274,7 +274,27 @@ function AuthForm({ onAuth }) {
   );
 }
 
-function AssistantReply({ text, onSend }) {
+function DishCards({ dishes, onSend }) {
+  if (!dishes?.length) return null;
+  return (
+    <div className="dish-cards">
+      {dishes.map((dish) => (
+        <div className="dish-card" key={dish.id}>
+          <div className="dish-card-info">
+            <strong>{dish.quantity} × {dish.name}</strong>
+            <small>{dish.restaurant_name} • {money(dish.price)} • ETA {dish.eta_minutes} min • ★ {dish.rating}</small>
+            {dish.allergen_status && <small>{dish.allergen_status}</small>}
+          </div>
+          <button type="button" onClick={() => onSend(`add ${dish.quantity} ${dish.name} from ${dish.restaurant_name}`)}>
+            Add
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AssistantReply({ text, onSend, dishes, confirmationLabel, nextAction, needsConfirmation }) {
   const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
   const hasYesNo = lines.some((l) => /reply yes/i.test(l));
   const blocks = [];
@@ -290,7 +310,7 @@ function AssistantReply({ text, onSend }) {
     }
     const bullet = line.match(/^(?:•|-|\*|\d+\.)\s*(.*)$/);
     const plan = line.match(/^(Subtotal|Delivery|Total|ETA)\s*:\s*(.*)$/i);
-    const alt = line.match(/^(Closest safe alternative|Suggested)\s*:\s*(.*)$/i);
+    const alt = line.match(/^(Closest(?: safe)? alternative|Suggested|I found a safe option|I found an option)\s*:\s*(.*)$/i);
     if ((plan || alt) && !bullet) { /* handled below */ }
     else if (bullet) { if (!list) { list = []; blocks.push({ type: 'list', items: list }); } list.push(bullet[1]); continue; }
     list = null;
@@ -303,11 +323,14 @@ function AssistantReply({ text, onSend }) {
       {blocks.map((b, i) => b.type === 'list'
         ? <ul key={i}>{b.items.map((item, j) => <li key={j}>{item}</li>)}</ul>
         : b.type === 'plan'
-          ? <div className={`plan-row ${/^total$/i.test(b.label) ? 'plan-total' : ''}`} key={i}><span className="name">{b.label}</span><span className="amt">{b.value}</span></div>
+          ? <div className={`plan-row ${/^total$/i.test(b.label) ? 'plan-total' : ''} ${b.value.length > 40 ? 'plan-alt' : ''}`} key={i}><span className="name label">{b.label}</span><span className="amt value">{b.value}</span></div>
           : <p key={i}>{b.text}</p>)}
-      {hasYesNo && onSend && (
+      <DishCards dishes={dishes} onSend={onSend} />
+      {(hasYesNo || needsConfirmation) && onSend && (
         <div className="reply-actions">
-          <button className="yes" onClick={() => onSend('yes')}>Yes</button>
+          <button className="yes" onClick={() => onSend(nextAction === 'place_order' ? 'place this order' : 'yes')}>
+            {confirmationLabel || 'Yes'}
+          </button>
           <button className="no" onClick={() => onSend('no')}>No</button>
         </div>
       )}
@@ -323,7 +346,7 @@ function ToolTrace({ tools }) {
       <summary>How Genie checked this · {tools.length} step{tools.length === 1 ? '' : 's'}</summary>
       {tools.map((tool, index) => (
         <div className="tool-row" key={`${tool.name}-${index}`}>
-          <span>{tool.ok === false ? '⚠️' : '✓'} {{search_restaurants:'Searched restaurants',search_dishes:'Searched safe dishes',get_menu:'Checked menu',add_to_cart:'Added to cart',update_cart_item:'Updated quantity',remove_from_cart:'Removed item',clear_cart:'Started a fresh cart',view_cart:'Checked cart',preview_order:'Created preview',place_order:'Placed order',track_order:'Tracked order',cancel_order:'Cancelled order'}[tool.name] || tool.name}</span>
+          <span>{tool.ok === false ? '⚠️' : '✓'} {{search_restaurants:'Searched restaurants',search_dishes:'Searched dishes',get_menu:'Checked menu',add_to_cart:'Added to cart',update_cart_item:'Updated quantity',remove_from_cart:'Removed item',clear_cart:'Started a fresh cart',view_cart:'Checked cart',preview_order:'Created preview',place_order:'Placed order',track_order:'Tracked order',cancel_order:'Cancelled order'}[tool.name] || tool.name}</span>
           <small>{tool.summary || ''}</small>
         </div>
       ))}
@@ -331,7 +354,7 @@ function ToolTrace({ tools }) {
   );
 }
 
-function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmationLabel, pendingSubstitution }) {
+function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmationLabel, pendingProposal }) {
   async function changeQuantity(item, quantity) {
     const data = await api(`/api/cart/items/${item.dish.id}`, token, {
       method: 'PATCH', body: JSON.stringify({ quantity }),
@@ -345,17 +368,19 @@ function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmatio
   return (
     <aside className="card cart-panel">
       <div className="panel-title"><h2>Live cart</h2>{cart?.items?.length > 0 && <button onClick={clear}>Clear</button>}</div>
-{pendingSubstitution && (
+{pendingProposal?.length > 0 && (
         <div className="warning">
-          <strong>Suggested alternative</strong>
-          <p>{pendingSubstitution.name} from {pendingSubstitution.restaurant_name} — {money(pendingSubstitution.price)} • ETA {pendingSubstitution.eta_minutes} min</p>
+          <strong>Proposal — your cart has not changed yet</strong>
+          {pendingProposal.map((dish) => (
+            <p key={dish.id}>{dish.quantity} × {dish.name} from {dish.restaurant_name} — {money(dish.line_total)} • ETA {dish.eta_minutes} min</p>
+          ))}
           <div className="group-actions">
-            <button className="primary" onClick={() => onSend('yes')}>Yes, add this</button>
-            <button onClick={() => onSend('no')}>No, try another</button>
+            <button className="primary" onClick={() => onSend('yes')}>Yes</button>
+            <button onClick={() => onSend('no')}>No</button>
           </div>
         </div>
       )}
-      {!cart?.items?.length ? <p className="muted">{pendingSubstitution ? 'Nothing is in your cart yet. Approve the alternative to add it.' : 'Your cart is empty. Ask Genie for something tasty.'}</p> : (
+      {!cart?.items?.length ? <p className="muted">{pendingProposal?.length ? 'Nothing is in your cart yet. Say yes to put the proposal in your cart.' : 'Your cart is empty. Ask Genie for something tasty.'}</p> : (
         <>
           <p className="restaurant-name">{cart.restaurant?.name} • {cart.restaurant?.status_label} • {cart.eta_minutes} min</p>
           {cart.items.map((item) => (
@@ -375,7 +400,7 @@ function CartPanel({ cart, token, onCart, onSend, needsConfirmation, confirmatio
             <span className="grand">Total <b>{money(cart.total)}</b></span>
           </div>
           {cart.warnings?.map((warning) => <p className="warning" key={warning}>⚠️ {warning}</p>)}
-          {needsConfirmation && cart.can_order !== false && <button className="primary" onClick={() => onSend('yes')}>{confirmationLabel || 'Yes, place this order'}</button>}
+          {needsConfirmation && !pendingProposal?.length && cart.can_order !== false && <button className="primary" onClick={() => onSend(confirmationLabel === 'Place this order' ? 'place this order' : 'yes')}>{confirmationLabel || 'Place this order'}</button>}
         </>
       )}
     </aside>
@@ -570,16 +595,43 @@ export default function App() {
   const [cart, setCart] = useState(null);
   const [order, setOrder] = useState(null);
   const [needsConfirmation, setNeedsConfirmation] = useState(() => localStorage.getItem('twiggy_needs_confirmation') === 'true');
-  const [confirmationLabel, setConfirmationLabel] = useState('Yes, place this order');
-  const [pendingSubstitution, setPendingSubstitution] = useState(null);
+  const [confirmationLabel, setConfirmationLabel] = useState('Yes');
+  const [pendingProposal, setPendingProposal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(null);
   const [chatError, setChatError] = useState(null);
   const [meter, setMeter] = useState(Array(24).fill(6));
   const [showJump, setShowJump] = useState(false);
+  const sheetRef = useRef(null);
+  const sheetOpenerRef = useRef(null);
+  function openSheet(name, event) {
+    sheetOpenerRef.current = event?.currentTarget || document.activeElement;
+    setSheet(name);
+  }
+  function closeSheet() {
+    setSheet(null);
+    // Return focus to the button that opened the sheet.
+    requestAnimationFrame(() => sheetOpenerRef.current?.focus?.());
+  }
   useEffect(() => {
     document.body.classList.toggle('sheet-open', Boolean(sheet));
-    const onKey = (e) => { if (e.key === 'Escape') setSheet(null); };
+    if (!sheet) return () => document.body.classList.remove('sheet-open');
+    // Move focus into the sheet, keep Tab inside it, Esc closes it.
+    const focusables = () => [...(sheetRef.current?.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select, textarea, a[href], [tabindex]:not([tabindex="-1"])',
+    ) || [])].filter((el) => el.offsetParent !== null);
+    requestAnimationFrame(() => (focusables()[0] || sheetRef.current)?.focus?.());
+    const onKey = (e) => {
+      if (e.key === 'Escape') { closeSheet(); return; }
+      if (e.key !== 'Tab') return;
+      const items = focusables();
+      if (!items.length) { e.preventDefault(); sheetRef.current?.focus?.(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!sheetRef.current?.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', onKey);
     return () => { document.body.classList.remove('sheet-open'); window.removeEventListener('keydown', onKey); };
   }, [sheet]);
@@ -694,11 +746,13 @@ export default function App() {
     const text = String(messageText || input).trim();
     if (!text || busy) return;
     setChatError(null);
+    if (voiceState === 'error') setVoiceState('idle');
     setInput('');
     setVoiceText('');
     setBusy(true);
     setNeedsConfirmation(false);
-    setConfirmationLabel('Yes, place this order');
+    setConfirmationLabel('Yes');
+    setPendingProposal(null);
     setMessages((old) => [...old, { role: 'user', text, tools: [] }, { role: 'assistant', text: '', tools: [] }]);
     try {
       const response = await fetch('/api/chat/stream', {
@@ -742,14 +796,27 @@ export default function App() {
       }
       if (finalResult) {
         setChatError(null);
+    if (voiceState === 'error') setVoiceState('idle');
         setCart(finalResult.cart);
         if (finalResult.order) {
           lastOrderStatusRef.current = finalResult.order.status;
           setOrder(finalResult.order);
         }
         setNeedsConfirmation(finalResult.needs_confirmation || finalResult.needs_substitution_confirmation);
-        setPendingSubstitution(finalResult.needs_substitution_confirmation ? finalResult.substitution_dish : null);
-        if (/fresh preview|cart changed|expired/i.test(finalResult.reply)) setConfirmationLabel('Yes, place this updated order');
+        setPendingProposal(finalResult.needs_proposal_confirmation ? finalResult.dishes : null);
+        setConfirmationLabel(finalResult.confirmation_label || 'Yes');
+        setMessages((old) => {
+          const copy = [...old];
+          copy[copy.length - 1] = {
+            ...copy[copy.length - 1],
+            text: finalResult.reply,
+            dishes: finalResult.dishes || [],
+            confirmationLabel: finalResult.confirmation_label || null,
+            nextAction: finalResult.next_action || null,
+            needsConfirmation: Boolean(finalResult.needs_confirmation),
+          };
+          return copy;
+        });
         if (speak) speakReply(finalResult.reply);
       }
     } catch (error) {
@@ -840,7 +907,7 @@ export default function App() {
     <main className="app-shell">
       <header>
         <div className="logo">🛵 Twiggy Genie</div>
-        <button className="menu-button" aria-label="Menu" aria-expanded={sheet === 'account'} onClick={() => setSheet('account')}>☰</button>
+        <button className="menu-button" aria-label="Menu" aria-expanded={sheet === 'account'} onClick={(e) => openSheet('account', e)}>☰</button>
         <div className="profile-chip">
           <span>{user.name} • {user.city} • {user.diet}{user.allergens?.length ? ` • no ${user.allergens.join(', ')}` : ''}</span>
           <button onClick={logout}>Log out</button>
@@ -862,7 +929,7 @@ export default function App() {
           )}
           {messages.map((message, index) => (
               <div className={`message ${message.role}`} key={index}>
-                <div className="bubble">{message.role === 'assistant' ? <AssistantReply text={message.text} onSend={send} /> : message.text}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /></span>}</div>
+                <div className="bubble">{message.role === 'assistant' ? <AssistantReply text={message.text} onSend={send} dishes={message.dishes} confirmationLabel={message.confirmationLabel} nextAction={message.nextAction} needsConfirmation={message.needsConfirmation} /> : message.text}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /></span>}</div>
                 <ToolTrace tools={message.tools} />
               </div>
             ))}
@@ -889,7 +956,7 @@ export default function App() {
                 <span className={voiceState === 'listening' ? 'recording-dot' : ''} />
                 {voiceState === 'listening' ? `Listening… ${voiceSeconds}s` : 'Voice needs attention'}
               </div>
-              <div className="meter">{Array.from({ length: 24 }).map((_, i) => <i key={i} style={{ height: `${meter[i]}px` }} />)}</div>
+              {voiceState === 'listening' && <div className="meter">{Array.from({ length: 24 }).map((_, i) => <i key={i} style={{ height: `${meter[i]}px` }} />)}</div>}
               <p className={`voice-text ${voiceText ? '' : 'empty'}`}>{voiceText || 'Speak now…'}</p>
               {voiceState === 'listening' && (
                 <div className="voice-actions">
@@ -902,31 +969,31 @@ export default function App() {
 
           <div className="chat-dock">
             {showJump && <button type="button" className="jump-latest" onClick={() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); setShowJump(false); }}>Jump to latest</button>}
-            <button type="button" className="cart-bar" onClick={() => setSheet('cart')}><span className="cart-icon">🛒</span>
+            <button type="button" className="cart-bar" onClick={(e) => openSheet('cart', e)}><span className="cart-icon">🛒</span>
               {cart?.items?.length ? <><span className="cart-count">{cart.items.reduce((n,i)=>n+i.quantity,0)} item{cart.items.reduce((n,i)=>n+i.quantity,0)>1?'s':''}</span><strong>{money(cart.total)}</strong></> : <span className="cart-count">Cart empty</span>}
               <span className="cart-view">View cart ›</span>
             </button>
-            <button type="button" className="more-bar" onClick={() => setSheet('more')}>More</button>
+            <button type="button" className="more-bar" onClick={(e) => openSheet('more', e)}>More</button>
           <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <button
               type="button"
               className={voiceState === 'listening' ? 'mic listening' : 'mic'} aria-label="Start voice input"
               title={voiceState === 'listening' ? 'Stop voice input' : 'Start voice input'}
-              onClick={() => (voiceState === 'listening' ? stopVoice(false) : startVoice())}
+              disabled={voiceState === 'listening'} onClick={startVoice}
             >
-              {voiceState === 'listening' ? '■' : (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#44403c" strokeWidth="2" strokeLinecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>)}
+              {(<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#44403c" strokeWidth="2" strokeLinecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>)}
             </button>
             <textarea rows={1} enterKeyHint="send" value={input} placeholder="Ask Genie for food…"
               onChange={(event) => { setInput(event.target.value); event.target.style.height = 'auto'; event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`; }}
               onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); } }} />
             {speaking && <button type="button" onClick={() => { window.speechSynthesis.cancel(); setSpeaking(false); }}>Stop voice</button>}
-            <button className="primary" disabled={busy || !input.trim()} title={!input.trim() ? 'Type a message first' : 'Send'}>{busy ? '…' : '↑'}</button>
+            <button className="primary" disabled={busy || voiceState === 'listening' || !input.trim()} title={!input.trim() ? 'Type a message first' : 'Send'}>{busy ? '…' : '↑'}</button>
           </form>
           </div>
         </div>
 
         <div className="side-column">
-          <CartPanel cart={cart} token={token} onCart={setCart} onSend={send} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} pendingSubstitution={pendingSubstitution} />
+          <CartPanel cart={cart} token={token} onCart={setCart} onSend={send} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} pendingProposal={pendingProposal} />
           <SuggestionsPanel token={token} onSend={send} />
           <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} user={user} />
           <ProfilePanel user={user} token={token} onUser={setUser} onCart={setCart} tokenForCart={token} onDeleteAccount={() => { localStorage.removeItem('twiggy_token'); localStorage.removeItem('twiggy_user'); setToken(''); setUser(null); setCart(null); setOrder(null); }} />
@@ -949,16 +1016,16 @@ export default function App() {
       </section>
       {sheet && (
         <>
-          <div className="sheet-backdrop" onClick={() => setSheet(null)} />
-          <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet}>
-            <div className="sheet-handle" onTouchStart={(e) => { e.currentTarget.dataset.y = e.touches[0].clientY; }} onTouchEnd={(e) => { if (e.changedTouches[0].clientY - Number(e.currentTarget.dataset.y || 0) > 120) setSheet(null); }} />
+          <div className="sheet-backdrop" onClick={closeSheet} />
+          <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet} ref={sheetRef} tabIndex={-1}>
+            <div className="sheet-handle" onTouchStart={(e) => { e.currentTarget.dataset.y = e.touches[0].clientY; }} onTouchEnd={(e) => { if (e.changedTouches[0].clientY - Number(e.currentTarget.dataset.y || 0) > 120) closeSheet(); }} />
             <div className="sheet-head">
-              {sheet !== 'more' && sheet !== 'account' && sheet !== 'cart' ? <button className="sheet-back" aria-label="Back" onClick={() => setSheet('more')}>‹</button> : <span />}
+              {sheet !== 'more' && sheet !== 'account' && sheet !== 'cart' ? <button className="sheet-back" aria-label="Back" onClick={(e) => openSheet('more', e)}>‹</button> : <span />}
               <strong>{{ cart: 'Your cart', account: 'Account', more: 'More', ideas: 'Ideas', group: 'Group order', order: 'Latest order' }[sheet] || sheet}</strong>
-              {['more','account','cart'].includes(sheet) && <button className="sheet-close" aria-label="Close" onClick={() => setSheet(null)}>✕</button>}
+              {['more','account','cart'].includes(sheet) && <button className="sheet-close" aria-label="Close" onClick={closeSheet}>✕</button>}
             </div>
             <div className="sheet-body">
-              {sheet === 'cart' && <CartPanel cart={cart} token={token} onCart={setCart} onSend={(t)=>{setSheet(null);send(t);}} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} pendingSubstitution={pendingSubstitution} />}
+              {sheet === 'cart' && <CartPanel cart={cart} token={token} onCart={setCart} onSend={(t)=>{closeSheet();send(t);}} needsConfirmation={needsConfirmation} confirmationLabel={confirmationLabel} pendingProposal={pendingProposal} />}
               {sheet === 'more' && (
                 <div className="more-rows">
                   <button onClick={() => setSheet('ideas')}><span>💡 Ideas for you<small>Meal ideas for your city and weather</small></span><span>›</span></button>
@@ -966,9 +1033,9 @@ export default function App() {
                   <button onClick={() => setSheet('order')}><span>🛵 Latest order<small>Track or cancel your order</small></span><span>›</span></button>
                 </div>
               )}
-              {sheet === 'ideas' && <SuggestionsPanel token={token} onSend={(t)=>{setSheet(null);send(t);}} />}
+              {sheet === 'ideas' && <SuggestionsPanel token={token} onSend={(t)=>{closeSheet();send(t);}} />}
               {sheet === 'group' && <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} user={user} />}
-              {sheet === 'order' && (order ? <aside className="card order-panel"><h2>Latest order</h2><p><strong>{order.id}</strong> • {order.restaurant?.name}</p><div className="status-pill">{order.status.replaceAll('_',' ')}</div><p>Total {money(order.total)}</p></aside> : <p className="muted">No orders yet.</p>)}
+              {sheet === 'order' && (order ? <aside className="card order-panel"><h2>Latest order</h2><p><strong>{order.id}</strong> • {order.restaurant?.name}</p><div className="status-pill">{order.status.replaceAll('_',' ')}</div><p>Total {money(order.total)}</p></aside> : <div className="order-empty"><div className="order-empty-icon">🛵</div><strong>No orders yet</strong><p>Your first order will show here with live status.</p><button onClick={() => setSheet(null)}>Browse dishes</button></div>)}
               {sheet === 'account' && (
                 <div className="account-sheet">
                   <p><strong>{user.name}</strong><br /><span className="muted">{user.email}</span></p>

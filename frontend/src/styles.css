@@ -12,8 +12,8 @@ p{margin:0}
 .dev-link{word-break:break-all;font-size:.85rem}
 .primary{background:var(--brand);color:#fff;border:0;border-radius:999px;padding:.8rem 1.4rem;font-weight:700;min-height:48px}
 .primary:hover{background:var(--brand-dark)}
-button:not(.primary):not(.danger){background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:.65rem 1.1rem;font-weight:600;min-height:44px}
-button:not(.primary):not(.danger):hover{border-color:#d6d3d1;background:#fafaf9}
+:where(button:not(.primary):not(.danger)){background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:.65rem 1.1rem;font-weight:600;min-height:44px}
+:where(button:not(.primary):not(.danger)):hover{border-color:#d6d3d1;background:#fafaf9}
 button:disabled{opacity:.45;cursor:not-allowed}
 .danger{background:#fff;color:var(--red);border:1px solid #fecaca;border-radius:999px;padding:.65rem 1.1rem;font-weight:700;min-height:44px;width:100%}
 .danger:hover{background:#fef2f2}
@@ -250,7 +250,6 @@ body{font-size:15px}
  .chat-error{background:#fef2f2;border:1px solid #fecaca;border-radius:16px;padding:12px 14px;display:grid;gap:6px}
  .chat-error strong{color:#7f1d1d;font-size:15px}
  .chat-error p{color:#991b1b;font-size:14px;line-height:20px}
- .chat-error button{justify-self:start;min-height:44px;padding:0 16px;background:#fff;border:1px solid #fca5a5;border-radius:999px;color:#b91c1c;font-size:14px;font-weight:600;margin-left:30px}
  .cart-icon{font-size:18px}
  body.sheet-open{overflow:hidden}
  .tool-trace{font-size:13px;color:var(--muted)}
@@ -312,4 +311,26 @@ body{font-size:15px}
  .jump-latest{justify-self:center;min-height:44px;border-radius:999px;background:var(--brand);color:#fff;border:0;padding:0 18px;font-weight:700}
  .skeleton-row{height:16px;border-radius:12px;background:#f0f0ef;animation:skeleton-pulse 1.4s infinite}
  @keyframes skeleton-pulse{0%,100%{opacity:.6}50%{opacity:1}}
+}
+
+/* Structured dish cards in chat replies */
+.dish-cards{display:grid;gap:8px;margin-top:10px}
+.dish-card{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.dish-card-info{display:grid;gap:2px;min-width:0}
+.dish-card-info small{color:var(--muted)}
+.dish-card button{flex:none;min-height:44px;padding:0 18px;border-radius:999px;background:var(--brand);color:#fff;border:0;font-weight:700}
+@media(max-width:767px){
+ .chat-error{display:block;margin:8px 0;padding:14px;border-radius:16px;background:#FEF2F2;border:1px solid #FECACA}
+ .chat-error .err-head{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:#991B1B;white-space:nowrap}
+ .chat-error .err-body{display:block;width:100%;margin-top:4px;font-size:13px;line-height:18px;color:#7F1D1D}
+ .chat-error .err-retry{display:block;width:100%;height:44px;margin-top:12px;border-radius:12px;background:#B91C1C;color:#FFF;font-size:15px;font-weight:600;border:0}
+ .cart-bar{min-height:52px;border-radius:14px}
+ .plan-alt{display:block;padding:10px 0;border-top:1px solid #E7E5E4;border-bottom:1px solid #E7E5E4}
+ .plan-alt .label{display:block;font-size:13px;color:#78716C;white-space:normal}
+ .plan-alt .value{display:block;width:100%;margin-top:4px;font-size:15px;line-height:22px;text-align:left}
+ .order-empty{text-align:center;padding:40px 0;display:grid;gap:8px;justify-items:center}
+ .order-empty-icon{font-size:48px}
+ .order-empty strong{font-size:15px;font-weight:600;color:#1C1917}
+ .order-empty p{font-size:13px;line-height:18px;color:#78716C}
+ .order-empty button{width:100%;height:48px;border-radius:14px}
 }
