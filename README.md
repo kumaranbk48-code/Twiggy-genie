@@ -207,7 +207,7 @@ Run all 40 supplied intents end to end:
 npm run eval
 ```
 
-Latest Gemini run (`gemini-2.5-flash`, 2026-12-23): **39/40 passed (97.5%)**, **0 constraint violations**, average **6.97 tool calls**, average latency **3,293 ms** per intent. The one failure was a dessert under ₹150 in Hyderabad where no safe open option fit the total budget, so Genie asked whether to relax the budget instead of violating the constraint. Estimated cost is recorded as ₹0 because provider per-token prices were not configured; token usage is recorded per intent.
+Latest Gemini run (gemini-2.5-flash, 2026-12-26): 38/40 passed (95%), 0 constraint violations, average 6.1 tool calls, average latency 2,927 ms per intent. Both failures are the same request, "a dessert under ₹150", in a city where no safe dessert fits the budget, so Genie asked whether to relax the budget or the ETA rather than break a diet or allergen constraint.
 
 Full machine-readable output is written to `eval-results.json`; a short summary is written to `eval-results.md`.
 
