@@ -1,7 +1,7 @@
 // Core commerce rules live here, not in the LLM prompt.
 // MCP tools, REST routes and Genie all call this same service.
 import crypto from 'node:crypto';
-import { saveAccount } from './pg.js';
+import { saveAccount, deleteAccount } from './pg.js';
 
 export class AppError extends Error {
   constructor(status, code, message, details = {}) {
@@ -179,6 +179,12 @@ export class Commerce {
     return created;
   }
 
+  syncAccount(userId) {
+    const user = this.getUser(userId);
+    const row = this.db.prepare('SELECT password_hash FROM users WHERE id=?').get(userId);
+    if (user && row) saveAccount(user, row.password_hash);
+  }
+
   getUser(id) {
     return parseUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(id));
   }
@@ -208,6 +214,7 @@ export class Commerce {
     } else {
       this.db.prepare('UPDATE users SET reset_token_hash=?, reset_expires_at=? WHERE id=?').run(hash, expiresAt, userId);
     }
+    this.syncAccount(userId);
     return token;
   }
 
@@ -218,6 +225,7 @@ export class Commerce {
       throw new AppError(400, 'INVALID_VERIFICATION_LINK', 'This verification link is invalid or expired. Request a new one.');
     }
     this.db.prepare('UPDATE users SET email_verified=1, verification_token_hash=NULL, verification_expires_at=NULL WHERE id=?').run(user.id);
+    this.syncAccount(user.id);
     return this.getUser(user.id);
   }
 
@@ -233,11 +241,13 @@ export class Commerce {
           email_verified=1, token_version=token_version+1
       WHERE id=?
     `).run(passwordHash, user.id);
+    this.syncAccount(user.id);
     return this.getUser(user.id);
   }
 
   revokeSessions(userId) {
     this.db.prepare('UPDATE users SET token_version=token_version+1 WHERE id=?').run(userId);
+    this.syncAccount(userId);
     return this.getUser(userId);
   }
 
@@ -262,9 +272,10 @@ export class Commerce {
       this.db.exec('ROLLBACK');
       throw error;
     }
+    deleteAccount(userId);
   }
 
-  updateProfile(userId, patch) {
+  updateProfile(userId, patch) { const _before = this.getUser(userId);
     const current = this.getUser(userId);
     if (!current) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
     const next = {
@@ -282,7 +293,10 @@ export class Commerce {
       UPDATE users SET name=?, address=?, city=?, lat=?, lng=?, diet=?, allergens_json=?, budget=?, phone=? WHERE id=?
     `).run(next.name, next.address, next.city, next.lat, next.lng, next.diet, JSON.stringify(next.allergens), next.budget, next.phone, userId);
     this.invalidateConfirmations(userId);
-    return this.getUser(userId);
+    const updated = this.getUser(userId);
+    const row = this.db.prepare('SELECT password_hash FROM users WHERE id=?').get(userId);
+    saveAccount(updated, row?.password_hash);
+    return updated;
   }
 
   restaurantRow(id) {

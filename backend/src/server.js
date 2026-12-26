@@ -9,6 +9,14 @@ try {
     const accounts = await loadAccounts();
     for (const row of accounts) commerce.restoreAccount(row);
     console.log(`Restored ${accounts.length} account(s) from Postgres`);
+    const { restoreMirror, mirrorSnapshot } = await import('./pg.js');
+    const restored = await restoreMirror(commerce.db);
+    console.log(`Restored ${restored} mirrored row(s) from Postgres`);
+    setInterval(() => { mirrorSnapshot(commerce.db).catch(() => {}); }, 5000).unref?.();
+    process.on('SIGTERM', async () => {
+      try { await mirrorSnapshot(commerce.db, true); } catch { /* logged in mirror */ }
+      process.exit(0);
+    });
   }
 } catch (error) {
   const { pgStatus } = await import('./pg.js');
