@@ -12,6 +12,7 @@ import { GenieAgent } from './agent.js';
 import { validateAddress, reverseGeocode } from './location.js';
 import { sendEmail } from './mailer.js';
 import { getSuggestions } from './suggestions.js';
+import { saveMessage, loadMessages, pgEnabled } from './pg.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -382,6 +383,10 @@ export function createApp(options = {}) {
   });
 
   // Genie chat: tool calls stream first, then the reply streams in small chunks.
+  app.get('/api/chat/history', auth, async (req, res) => {
+    res.json({ messages: await loadMessages(req.user.id).catch(() => []), persistent: pgEnabled() });
+  });
+
   app.post('/api/chat/stream', auth, async (req, res) => {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -397,6 +402,8 @@ export function createApp(options = {}) {
         message: req.body?.message,
         emit: (event) => sendSse(res, event.type, event),
       });
+      saveMessage(req.user.id, 'user', req.body?.message);
+      saveMessage(req.user.id, 'assistant', result.reply);
       for (const chunk of result.reply.match(/.{1,28}(?:\s|$)|.+/gs) || [result.reply]) {
         sendSse(res, 'delta', { text: chunk });
         await new Promise((resolve) => setTimeout(resolve, 8));
@@ -421,6 +428,8 @@ export function createApp(options = {}) {
         message: req.body?.message,
         emit: (event) => events.push(event),
       });
+      saveMessage(req.user.id, 'user', req.body?.message);
+      saveMessage(req.user.id, 'assistant', result.reply);
       res.json({ ...result, events });
     } catch (error) { next(error); }
   });

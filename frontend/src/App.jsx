@@ -674,6 +674,9 @@ export default function App() {
   useEffect(() => {
     if (!token) return;
     api('/api/cart', token).then((data) => setCart(data.cart)).catch(() => logout());
+    api('/api/chat/history', token).then((data) => {
+      if (data.messages?.length) setMessages(data.messages);
+    }).catch(() => {});
     api('/api/orders?limit=1', token).then((data) => setOrder(data.orders[0] || null)).catch(() => {});
   }, [token]);
 

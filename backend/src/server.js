@@ -2,7 +2,17 @@ import './env.js'; // must run first: loads .env before other modules read it
 import { createApp } from './app.js';
 
 const port = Number(process.env.PORT || 3000);
-const { app } = createApp();
+const { app, commerce } = createApp();
+try {
+  const { initPg, loadAccounts } = await import('./pg.js');
+  if (await initPg()) {
+    const accounts = await loadAccounts();
+    for (const row of accounts) commerce.restoreAccount(row);
+    console.log(`Restored ${accounts.length} account(s) from Postgres`);
+  }
+} catch (error) {
+  console.error('Postgres init failed:', error.message);
+}
 
 app.listen(port, () => {
   console.log(`Twiggy Genie running at http://localhost:${port}`);

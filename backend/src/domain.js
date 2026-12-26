@@ -1,6 +1,7 @@
 // Core commerce rules live here, not in the LLM prompt.
 // MCP tools, REST routes and Genie all call this same service.
 import crypto from 'node:crypto';
+import { saveAccount } from './pg.js';
 
 export class AppError extends Error {
   constructor(status, code, message, details = {}) {
@@ -173,11 +174,24 @@ export class Commerce {
       if (String(error.message).includes('UNIQUE')) throw new AppError(409, 'EMAIL_EXISTS', 'An account with this email already exists.');
       throw error;
     }
-    return this.getUser(user.id);
+    const created = this.getUser(user.id);
+    saveAccount(created, passwordHash);
+    return created;
   }
 
   getUser(id) {
     return parseUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+  }
+
+  restoreAccount(row) {
+    const profile = typeof row.profile_json === 'string' ? JSON.parse(row.profile_json || '{}') : (row.profile_json || {});
+    this.db.prepare(`
+      INSERT OR IGNORE INTO users (id, name, email, password_hash, address, city, lat, lng, diet, allergens_json, budget, email_verified, created_at, phone)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `).run(row.id, profile.name || 'Twiggy user', row.email, row.password_hash,
+      profile.address || '', profile.city || 'Bengaluru', profile.lat ?? null, profile.lng ?? null,
+      profile.diet || 'veg', JSON.stringify(profile.allergens || []), profile.budget || 500,
+      new Date().toISOString(), profile.phone || '');
   }
 
   getUserByEmail(email) {
