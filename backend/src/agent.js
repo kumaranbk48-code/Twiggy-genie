@@ -233,10 +233,13 @@ export class GenieAgent {
 
       // Vague request: ask one question, propose nothing. Deterministic in
       // code so the model cannot guess a dish.
-      const hasConstraint = intent.query || intent.cuisine || intent.budget
-        || intent.diet || intent.extra_allergens?.length || intent.min_spice
-        || intent.max_spice != null || intent.max_eta_minutes || intent.restaurant_name
-        || /dessert|main|bread|rice|side|drink|biryani|dosa|pizza|burger|paneer|chicken|veg|jain|spicy|under|budget|₹|rs\b/i.test(text);
+      const hasConstraint = intent.query || intent.cuisine
+        || (intent.diet && intent.diet !== user.diet)
+        || (intent.budget && intent.budget !== user.budget)
+        || intent.extra_allergens?.length
+        || intent.min_spice || intent.max_spice != null
+        || intent.max_eta_minutes || intent.restaurant_name
+        || /dessert|main|bread|rice|side|drink|biryani|dosa|pizza|burger|paneer|chicken|prawn|curry|thali|chaat|samosa|noodles|roti|sweet|veg|jain|spicy|under|below|budget|cheap|₹|rs/i.test(text);
       if (intent.action === 'order' && !hasConstraint) {
         intent = { ...intent, action: 'clarify',
           clarifying_question: 'What are you in the mood for — a main, a dessert, or a drink, and any budget?' };
