@@ -406,7 +406,7 @@ test('production auth does not leak links, enumerate emails, or accept weak pass
   assert.equal(throttled.status, 429);
 
   const health = await fetch(`${base}/api/health`);
-  assert.deepEqual(await health.json(), { ok: true });
+  assert.equal((await health.json()).ok, true);
   assert.ok(health.headers.get('content-security-policy'));
   assert.equal(health.headers.get('x-powered-by'), null);
 

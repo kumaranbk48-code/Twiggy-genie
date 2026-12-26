@@ -12,7 +12,7 @@ import { GenieAgent } from './agent.js';
 import { validateAddress, reverseGeocode } from './location.js';
 import { sendEmail } from './mailer.js';
 import { getSuggestions } from './suggestions.js';
-import { saveMessage, loadMessages, pgEnabled } from './pg.js';
+import { saveMessage, loadMessages, pgEnabled, pgStatus } from './pg.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -67,7 +67,7 @@ export function createApp(options = {}) {
     return next();
   };
 
-  app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.get('/api/health', (req, res) => res.json({ ok: true, pg: pgStatus }));
 
   const appOrigin = (req) => process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
   const allowDemoEmailLinks = options.allowDemoEmailLinks ?? (

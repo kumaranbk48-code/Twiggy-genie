@@ -7,8 +7,10 @@ import pg from 'pg';
 let pool = null;
 export function pgEnabled() { return Boolean(process.env.DATABASE_URL); }
 
+export const pgStatus = { configured: false, connected: false, error: null, accounts: null };
 export async function initPg() {
-  if (!pgEnabled()) return false;
+  pgStatus.configured = pgEnabled();
+  if (!pgEnabled()) { console.error('DATABASE_URL is not set'); return false; }
   pool = new pg.Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false },
@@ -30,7 +32,12 @@ export async function initPg() {
     );
     CREATE INDEX IF NOT EXISTS messages_account_idx ON messages (account_id, id);
   `);
-  console.log('Postgres connected: accounts + messages tables ready');
+  const check = await pool.query('SELECT 1 AS ok');
+  console.log('Postgres SELECT 1 result:', JSON.stringify(check.rows));
+  const count = await pool.query('SELECT count(*)::int AS n FROM accounts');
+  pgStatus.connected = true;
+  pgStatus.accounts = count.rows[0].n;
+  console.log(`Postgres connected: accounts + messages tables ready, accounts=${count.rows[0].n}`);
   return true;
 }
 

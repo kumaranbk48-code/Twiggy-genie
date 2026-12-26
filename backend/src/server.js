@@ -11,7 +11,9 @@ try {
     console.log(`Restored ${accounts.length} account(s) from Postgres`);
   }
 } catch (error) {
-  console.error('Postgres init failed:', error.message);
+  const { pgStatus } = await import('./pg.js');
+  pgStatus.error = error.message;
+  console.error('Postgres init failed:', error);
 }
 
 app.listen(port, () => {
