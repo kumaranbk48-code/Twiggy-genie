@@ -883,6 +883,10 @@ export class GenieAgent {
         cuisine: null,
         note: note || `I could not find that exact option open in ${user.city}, so here is an alternative:`,
       });
+      if (intent.budget) {
+        // Budget-only failure: offer the dish with overage, never refuse.
+        fallbacks.push({ max_price: 100000, note: `Nothing fits your ${money(intent.budget)} budget, so here is the closest dish with its overage stated. Want it anyway?` });
+      }
 
       for (const fallback of fallbacks) {
         candidates = await this.searchCandidates(user, intent, tools, fallback);

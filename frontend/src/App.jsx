@@ -646,6 +646,11 @@ export default function App() {
   const lastOrderStatusRef = useRef(null);
 
   function onAuth(nextToken, nextUser) {
+    // Clear previous account's thread before rendering anything.
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(`twiggy_chat_${nextUser.id}`) || 'null'); } catch { saved = null; }
+    setMessages(Array.isArray(saved) && saved.length ? saved : [{ role: 'assistant', text: 'Hi! Tell me what you feel like eating. I’ll check your diet/allergens, show a cart preview, and wait for your yes.', tools: [] }]);
+    setCart(null); setOrder(null); setPendingProposal(null); setNeedsConfirmation(false);
     localStorage.setItem('twiggy_token', nextToken);
     localStorage.setItem('twiggy_user', JSON.stringify(nextUser));
     setToken(nextToken);
@@ -662,6 +667,8 @@ export default function App() {
     setUser(null);
     setCart(null);
     setOrder(null);
+    setMessages([{ role: 'assistant', text: 'Hi! Tell me what you feel like eating.', tools: [] }]);
+    setPendingProposal(null); setNeedsConfirmation(false);
   }
 
   useEffect(() => {
@@ -851,7 +858,7 @@ export default function App() {
     recognition.lang = 'en-IN';
     recognition.interimResults = true;
     recognition.continuous = true;
-    recognition.onresult = (event) => {
+    recognition.onresult = (event) => { window.__twiggyHeard = true;
       let transcript = '';
       for (const result of event.results) transcript += result[0].transcript;
       setVoiceText(transcript);
@@ -868,6 +875,15 @@ export default function App() {
       setVoiceState((state) => (state === 'listening' ? 'idle' : state));
     };
     recognitionRef.current = recognition;
+    window.__twiggyHeard = false;
+    const noInputTimer = setTimeout(() => {
+      if (!window.__twiggyHeard) {
+        try { recognition.stop(); } catch { /* already stopped */ }
+        clearInterval(voiceTimerRef.current);
+        setVoiceState('error');
+        setVoiceText('No microphone found. Check your browser permission and try again.');
+      }
+    }, 2000);
     navigator.mediaDevices?.getUserMedia({ audio: true }).then((stream) => {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
       const analyser = ctx.createAnalyser();
