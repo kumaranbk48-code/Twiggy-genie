@@ -1,7 +1,7 @@
 // Core commerce rules live here, not in the LLM prompt.
 // MCP tools, REST routes and Genie all call this same service.
 import crypto from 'node:crypto';
-import { saveAccount } from './pg.js';
+import { saveAccount, deleteAccount } from './pg.js';
 
 export class AppError extends Error {
   constructor(status, code, message, details = {}) {
@@ -272,6 +272,7 @@ export class Commerce {
       this.db.exec('ROLLBACK');
       throw error;
     }
+    deleteAccount(userId);
   }
 
   updateProfile(userId, patch) { const _before = this.getUser(userId);

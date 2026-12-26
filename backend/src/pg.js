@@ -12,9 +12,11 @@ export async function initPg() {
   pgStatus.configured = pgEnabled();
   if (!pgEnabled()) { console.error('DATABASE_URL is not set'); return false; }
   pool = new pg.Pool({
+    connectionTimeoutMillis: 5000,
     connectionString: process.env.DATABASE_URL,
     ssl: process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false },
   });
+  pool.on('error', (e) => console.error('pg pool error', e.message));
   await pool.query(`
     CREATE TABLE IF NOT EXISTS accounts (
       id TEXT PRIMARY KEY,
@@ -108,8 +110,9 @@ export async function mirrorSnapshot(db, force = false) {
   try { changes = db.prepare('SELECT total_changes() AS n').get().n; } catch { changes = null; }
   if (!force && changes !== null && changes === lastChangeCount) return false;
   snapshotRunning = true;
-  const client = await pool.connect();
+  let client;
   try {
+    client = await pool.connect();
     await client.query('BEGIN');
     for (const [table, cols] of Object.entries(MIRROR_TABLES)) {
       const rows = db.prepare(`SELECT ${cols.join(',')} FROM ${table}`).all();
@@ -126,12 +129,13 @@ export async function mirrorSnapshot(db, force = false) {
     if (changes !== null) lastChangeCount = changes;
     return true;
   } catch (e) {
-    try { await client.query('ROLLBACK'); } catch { /* ignore */ }
+    try { await client?.query('ROLLBACK'); } catch { /* ignore */ }
     console.error('mirrorSnapshot failed', e.message);
+    if (!client) throw e;
     return false;
   } finally {
     snapshotRunning = false;
-    client.release?.();
+    client?.release?.();
   }
 }
 
@@ -145,4 +149,11 @@ export async function restoreMirror(db) {
     for (const row of rows) { try { stmt.run(...cols.map((c) => row[c])); total += 1; } catch { /* FK order */ } }
   }
   return total;
+}
+
+
+export function deleteAccount(userId) {
+  if (!pool || !userId) return;
+  pool.query('DELETE FROM messages WHERE account_id = $1', [userId]).catch((e) => console.error('deleteAccount messages', e.message));
+  pool.query('DELETE FROM accounts WHERE id = $1', [userId]).catch((e) => console.error('deleteAccount', e.message));
 }

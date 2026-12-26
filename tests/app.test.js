@@ -634,3 +634,16 @@ test('mirrorSnapshot rolls back on failing insert, no COMMIT', async () => {
   assert.ok(!calls.includes('COMMIT'));
   _setPoolForTest(null);
 });
+
+test('mirrorSnapshot flag not wedged when connect rejects', async () => {
+  const { mirrorSnapshot, _setPoolForTest } = await import('../backend/src/pg.js');
+  const { createDb } = await import('../backend/src/db.js');
+  const db = createDb(':memory:');
+  _setPoolForTest({ connect: async () => { throw new Error('refused'); } });
+  await assert.rejects(() => mirrorSnapshot(db, true));
+  const calls = [];
+  _setPoolForTest({ connect: async () => ({ query: async (q) => { calls.push(q.split(' ')[0]); }, release() {} }) });
+  await mirrorSnapshot(db, true);
+  assert.equal(calls.at(-1), 'COMMIT');
+  _setPoolForTest(null);
+});
