@@ -682,6 +682,9 @@ export class Commerce {
       total: order.total,
       currency: 'INR',
       eta_minutes: order.eta_minutes,
+      history: [['PLACED',0],['ACCEPTED',30],['PREPARING',120],['OUT_FOR_DELIVERY',300],['DELIVERED',600]]
+        .filter(([step]) => ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(step) <= ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(status))
+        .map(([step, secs]) => ({ status: step, at: new Date(new Date(order.placed_at).getTime() + secs * 1000 / this.simulationSpeed).toISOString() })),
       placed_at: order.placed_at,
       can_cancel: ['PLACED', 'ACCEPTED', 'PREPARING'].includes(order.status),
     };

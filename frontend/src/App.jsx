@@ -229,18 +229,12 @@ function AuthForm({ onAuth }) {
           <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '', confirmPassword: '' })); }}>Log in</button>
         </div>
         {mode === 'signup' && <label>Name<input id="name" name="name" autoComplete="name" required {...field('name')} placeholder="Your Name" />{fieldErrors.name && <small className="error">{fieldErrors.name}</small>}</label>}
-        {mode !== 'reset' && <label>Email<input id="email" name="email" autoComplete="email" required type="email" {...field('email')} placeholder="you@example.com" />{fieldErrors.email && <small className="error">{fieldErrors.email}</small>}</label>}
+        {mode !== 'reset' && <label>Email<input id="email" name="email" autoComplete="email" required type="email" {...field('email')} placeholder="you@example.com" />{fieldErrors.email && <small className="error">{fieldErrors.email}</small>}{error && /already has an account/.test(error) && <small className="error" role="alert">That email already has an account. <button type="button" className="link-button" onClick={() => { setMode('login'); setError(''); }}>Log in instead</button></small>}</label>}
         {mode === 'signup' && <label>Phone (optional)<input id="phone" name="phone" autoComplete="tel" type="tel" {...field('phone')} placeholder="+91…" /></label>}
         {mode !== 'forgot' && (
           <label>{mode === 'reset' ? 'New password' : 'Password'}
             <input id="password" name="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required type={showPassword ? 'text' : 'password'} minLength="8" {...field('password')} placeholder="8+ chars, letter + number" />
             {fieldErrors.password && <small className="error">{fieldErrors.password}</small>}
-          </label>
-        )}
-        {(mode === 'signup' || mode === 'reset') && (
-          <label>Confirm password
-            <input id="confirm-password" name="confirmPassword" autoComplete="new-password" required type={showPassword ? 'text' : 'password'} {...field('confirmPassword')} placeholder="Repeat password" />
-            {fieldErrors.confirmPassword && <small className="error">{fieldErrors.confirmPassword}</small>}
           </label>
         )}
         {mode !== 'forgot' && <label className="check-row"><input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} /> Show password</label>}
@@ -261,7 +255,7 @@ function AuthForm({ onAuth }) {
         )}
         {message && <p className="success">{message}</p>}
         {devLink && <p className="dev-link">Demo link: <a href={devLink}>{devLink}</a></p>}
-        {error && <p className="error" role="alert">{error.replace(/ Log in instead\.?$/, '')} {/already has an account/.test(error) && <button type="button" className="link-button" onClick={() => { setMode('login'); setError(''); }}>Log in instead</button>}</p>}
+        {error && !/already has an account/.test(error) && <p className="error" role="alert">{error.replace(/ Log in instead\.?$/, '')} {/already has an account/.test(error) && <button type="button" className="link-button" onClick={() => { setMode('login'); setError(''); }}>Log in instead</button>}</p>}
         <button className="primary" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset link' : 'Reset password'}
         </button>
@@ -1031,7 +1025,7 @@ export default function App() {
               <div className="status-pill">{order.status.replaceAll('_', ' ')}</div>
               <p>{order.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</p>
               <p>Total {money(order.total)}{['DELIVERED', 'CANCELLED'].includes(order.status) ? '' : ` • ETA ${order.eta_minutes} min`}</p>
-              <ol className="order-steps">{['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].map((step) => <li key={step} className={['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(step) <= ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(order.status) ? 'done' : ''}>{step.replaceAll('_',' ')}{step === 'PLACED' && order.placed_at ? ` ${new Date(order.placed_at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : ''}</li>)}</ol>
+              <ol className="order-steps">{['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].map((step) => <li key={step} className={['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(step) <= ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(order.status) ? 'done' : ''}>{step.replaceAll('_',' ')}{order.history?.find((h) => h.status === step) ? ` ${new Date(order.history.find((h) => h.status === step).at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : ''}</li>)}</ol>
               {order.can_cancel && <button onClick={async () => {
                 try {
                   const data = await api(`/api/orders/${order.id}/cancel`, token, { method: 'POST', body: '{}' });
