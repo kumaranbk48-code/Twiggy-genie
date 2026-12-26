@@ -315,7 +315,7 @@ function AssistantReply({ text, onSend, dishes, confirmationLabel, nextAction, n
     else if (bullet) { if (!list) { list = []; blocks.push({ type: 'list', items: list }); } list.push(bullet[1]); continue; }
     list = null;
     if (plan) blocks.push({ type: 'plan', label: plan[1], value: plan[2] });
-    else if (alt) blocks.push({ type: 'plan', label: alt[1], value: alt[2] });
+    else if (alt) blocks.push({ type: 'plan', label: alt[1], value: alt[2] || '__NEXT_BULLET__' });
     else blocks.push({ type: 'p', text: line });
   }
   return (

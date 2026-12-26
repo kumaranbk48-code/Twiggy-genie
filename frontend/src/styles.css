@@ -59,7 +59,7 @@ details.profile-panel summary{font-weight:700;cursor:pointer;min-height:44px;dis
 .profile-panel form{display:grid;gap:.9rem;margin-top:1rem}
 .chat-card{display:grid;gap:1rem;padding:1.4rem}
 .messages{display:grid;gap:.8rem;align-content:start;max-height:56vh;min-height:220px;overflow-y:auto;padding-right:.3rem}
-.messages>div{display:flex}
+.messages>div:not(.chat-error){display:flex}
 .messages .user{justify-content:flex-end}
 .bubble{max-width:82%;padding:.8rem 1rem;border-radius:18px;white-space:pre-wrap;word-break:break-word;font-size:.97rem}
 .assistant .bubble{background:#f5f5f4;border-bottom-left-radius:6px}
@@ -333,4 +333,9 @@ body{font-size:15px}
  .order-empty strong{font-size:15px;font-weight:600;color:#1C1917}
  .order-empty p{font-size:13px;line-height:18px;color:#78716C}
  .order-empty button{width:100%;height:48px;border-radius:14px}
+}
+@media(max-width:767px){
+ .message.assistant .bubble .plan-row.plan-alt{display:block}
+ .message.assistant .bubble .plan-row.plan-alt .label{display:block;width:100%;white-space:normal}
+ .message.assistant .bubble .plan-row.plan-alt .value{display:block;width:100%;margin-top:4px;text-align:left}
 }

@@ -223,6 +223,7 @@ export class GenieAgent {
       let result;
       if (intent.action === 'help') result = await this.help(user, tools);
       else if (intent.action === 'clarify') result = await this.clarify(user, state, tools, intent.clarifying_question);
+      else if (intent.action === 'view_cart' && intent.query) result = await this.order(user, { ...intent, action: 'order' }, state, tools);
       else if (intent.action === 'view_cart') {
         const { cart } = await tools.call('view_cart');
         result = this.result(cartSummary(cart), cart, tools);
