@@ -186,7 +186,7 @@ export function createMcpServer(user, commerce) {
   register(server, 'update_cart_item',
     'Set a cart item quantity. Quantity 0 removes it. Any change invalidates old order confirmations.',
     {
-      dish_id: z.string().optional(),
+      dish_id: z.string(),
       id: z.string().optional(),
       quantity: z.number().int().min(0).max(20),
     }, { destructiveHint: false },
