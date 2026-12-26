@@ -223,6 +223,15 @@ export class GenieAgent {
         intent.extra_allergens = [...extra];
       }
 
+      // Price question naming a dish: price it even on an empty cart.
+      if (/subtotal|delivery and total|how much|what does .* cost|price of/i.test(text) && !/my cart|in my cart/i.test(text)) {
+        const dishMatch = text.toLowerCase().match(/for\s+(\d+|one|two|three|four|five)\s+([a-z ]+?)(?:\?|$)/);
+        intent = { ...intent, action: 'order',
+          query: intent.query || (dishMatch ? dishMatch[2].trim() : intent.query),
+          quantity: dishMatch ? (Number(dishMatch[1]) || NUMBER_WORDS[dishMatch[1]] || intent.quantity) : intent.quantity,
+          quantity_stated: true };
+      }
+
       let result;
       if (intent.action === 'help') result = await this.help(user, tools);
       else if (intent.action === 'clarify') result = await this.clarify(user, state, tools, intent.clarifying_question);
@@ -592,9 +601,10 @@ export class GenieAgent {
 
   sortCandidates(user, intent, candidates) {
     const targetBudget = intent.budget || user.budget || null;
-    const wantsDessert = /dessert|sweet|rasmalai|gulab|ice cream|cake|kulfi/.test(String(intent.query || '').toLowerCase()) || intent.cuisine === 'Desserts';
+    const wantsDessert = /dessert|sweet|rasmalai|gulab|ice cream|cake|kulfi|chikki/.test(String(intent.query || '').toLowerCase()) || intent.cuisine === 'Desserts';
+    const DESSERT_RE = /rasmalai|gulab jamun|ice cream|cake|brownie|kulfi|custard|pudding|halwa|jalebi|ladoo|barfi|kheer|falooda|sundae|pastry|mousse|tiramisu|cheesecake|chikki|mysore pak|payasam|shrikhand|basundi|phirni|rabri|malpua|imarti|peda|burfi|soan papdi|kalakand|rasgulla|cham cham|gulab|jamun/;
     return [...candidates]
-      .filter((dish) => wantsDessert || !/rasmalai|gulab jamun|ice cream|cake|brownie|kulfi|custard|pudding|halwa|jalebi|ladoo|barfi|kheer|falooda|sundae|pastry|mousse|tiramisu|cheesecake/.test(dish.name.toLowerCase()))
+      .filter((dish) => wantsDessert ? DESSERT_RE.test(dish.name.toLowerCase()) : !DESSERT_RE.test(dish.name.toLowerCase()))
       .filter((dish) => !intent.max_eta_minutes || dish.eta_minutes <= intent.max_eta_minutes)
       .sort((a, b) => {
         const perDish = intent.distinct_dishes > 1 ? 1 : intent.quantity;
