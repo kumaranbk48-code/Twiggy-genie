@@ -52,6 +52,8 @@ export function saveAccount(user, passwordHash) {
   if (!pool || !user) return;
   const profile = { ...user };
   delete profile.password_hash;
+  delete profile.verification_token_hash;
+  delete profile.reset_token_hash;
   pool.query(
     `INSERT INTO accounts (id, email, password_hash, profile_json)
      VALUES ($1, $2, $3, $4)
@@ -96,21 +98,41 @@ export async function createMirrorTables() {
   }
 }
 
-export function mirrorSnapshot(db) {
-  if (!pool) return;
-  (async () => {
+let snapshotRunning = false;
+let lastChangeCount = -1;
+export function _setPoolForTest(p) { pool = p; }
+
+export async function mirrorSnapshot(db, force = false) {
+  if (!pool || snapshotRunning) return false;
+  let changes;
+  try { changes = db.prepare('SELECT total_changes() AS n').get().n; } catch { changes = null; }
+  if (!force && changes !== null && changes === lastChangeCount) return false;
+  snapshotRunning = true;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
     for (const [table, cols] of Object.entries(MIRROR_TABLES)) {
       const rows = db.prepare(`SELECT ${cols.join(',')} FROM ${table}`).all();
-      await pool.query(`DELETE FROM ${table}`);
+      await client.query(`DELETE FROM ${table}`);
       for (const row of rows) {
         const vals = cols.map((c) => (row[c] === null || row[c] === undefined ? null : String(row[c])));
         const ph = cols.map((_, i) => `$${i + 1}`).join(',');
         const updates = cols.map((c) => `${c}=EXCLUDED.${c}`).join(',');
-        await pool.query(
+        await client.query(
           `INSERT INTO ${table} (${cols.join(',')}) VALUES (${ph}) ON CONFLICT (${PK[table]}) DO UPDATE SET ${updates}`, vals);
       }
     }
-  })().catch((e) => console.error('mirrorSnapshot failed', e.message));
+    await client.query('COMMIT');
+    if (changes !== null) lastChangeCount = changes;
+    return true;
+  } catch (e) {
+    try { await client.query('ROLLBACK'); } catch { /* ignore */ }
+    console.error('mirrorSnapshot failed', e.message);
+    return false;
+  } finally {
+    snapshotRunning = false;
+    client.release?.();
+  }
 }
 
 export async function restoreMirror(db) {

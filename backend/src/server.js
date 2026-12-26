@@ -13,6 +13,10 @@ try {
     const restored = await restoreMirror(commerce.db);
     console.log(`Restored ${restored} mirrored row(s) from Postgres`);
     setInterval(() => mirrorSnapshot(commerce.db), 5000).unref?.();
+    process.on('SIGTERM', async () => {
+      try { await mirrorSnapshot(commerce.db, true); } catch { /* logged in mirror */ }
+      process.exit(0);
+    });
   }
 } catch (error) {
   const { pgStatus } = await import('./pg.js');

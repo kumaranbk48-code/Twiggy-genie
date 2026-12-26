@@ -609,3 +609,28 @@ test('place_order above Rs 2,000 needs confirm_high_value in code', async (t) =>
   });
   assert.equal(placed.structuredContent.order.status, 'PLACED');
 });
+
+test('mirrorSnapshot is one transaction: BEGIN, deletes, inserts, COMMIT', async () => {
+  const { mirrorSnapshot, _setPoolForTest } = await import('../backend/src/pg.js');
+  const { createDb } = await import('../backend/src/db.js');
+  const calls = [];
+  _setPoolForTest({ connect: async () => ({ query: async (q) => { calls.push(q.split(' ')[0]); }, release() {} }) });
+  const db = createDb(':memory:');
+  await mirrorSnapshot(db, true);
+  assert.equal(calls[0], 'BEGIN');
+  assert.equal(calls.at(-1), 'COMMIT');
+  assert.ok(calls.includes('DELETE'));
+  _setPoolForTest(null);
+});
+
+test('mirrorSnapshot rolls back on failing insert, no COMMIT', async () => {
+  const { mirrorSnapshot, _setPoolForTest } = await import('../backend/src/pg.js');
+  const { createDb } = await import('../backend/src/db.js');
+  const calls = [];
+  _setPoolForTest({ connect: async () => ({ query: async (q) => { calls.push(q.split(' ')[0]); if (q.startsWith('DELETE')) throw new Error('boom'); }, release() {} }) });
+  const db = createDb(':memory:');
+  await mirrorSnapshot(db, true);
+  assert.ok(calls.includes('ROLLBACK'));
+  assert.ok(!calls.includes('COMMIT'));
+  _setPoolForTest(null);
+});
