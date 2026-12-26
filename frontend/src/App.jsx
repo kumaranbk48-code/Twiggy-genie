@@ -261,7 +261,7 @@ function AuthForm({ onAuth }) {
         )}
         {message && <p className="success">{message}</p>}
         {devLink && <p className="dev-link">Demo link: <a href={devLink}>{devLink}</a></p>}
-        {error && <p className="error" role="alert">{error} {/already has an account/.test(error) && <button type="button" className="link-button" onClick={() => { setMode('login'); setError(''); }}>Log in instead</button>}</p>}
+        {error && <p className="error" role="alert">{error.replace(/ Log in instead\.?$/, '')} {/already has an account/.test(error) && <button type="button" className="link-button" onClick={() => { setMode('login'); setError(''); }}>Log in instead</button>}</p>}
         <button className="primary" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset link' : 'Reset password'}
         </button>
@@ -950,7 +950,7 @@ export default function App() {
               <div className="suggestions">
                 <button onClick={() => send('Spicy veg under ₹300 in 30 minutes')}>Spicy veg under ₹300</button>
                 <button onClick={() => send('Light Jain lunch')}>Light Jain lunch</button>
-                <button onClick={() => send('Chicken biryani under ₹400')}>Chicken biryani under ₹400</button>
+                <button onClick={() => send('Dessert under ₹200')}>Dessert under ₹200</button>
               </div>
             </div>
           )}
@@ -1031,6 +1031,7 @@ export default function App() {
               <div className="status-pill">{order.status.replaceAll('_', ' ')}</div>
               <p>{order.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</p>
               <p>Total {money(order.total)}{['DELIVERED', 'CANCELLED'].includes(order.status) ? '' : ` • ETA ${order.eta_minutes} min`}</p>
+              <ol className="order-steps">{['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].map((step) => <li key={step} className={['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(step) <= ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(order.status) ? 'done' : ''}>{step.replaceAll('_',' ')}{step === 'PLACED' && order.placed_at ? ` ${new Date(order.placed_at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : ''}</li>)}</ol>
               {order.can_cancel && <button onClick={async () => {
                 try {
                   const data = await api(`/api/orders/${order.id}/cancel`, token, { method: 'POST', body: '{}' });

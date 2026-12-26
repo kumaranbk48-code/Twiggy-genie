@@ -1,5 +1,5 @@
 * { box-sizing: border-box; }
-:root { --ink:#1c1917; --muted:#78716c; --line:#e7e5e4; --bg:#fafaf9; --brand:#ea580c; --brand-dark:#c2410c; --soft:#fff7ed; --red:#dc2626; }
+:root { --ink:#1c1917; --muted:#78716c; --line:#e7e5e4; --bg:#fafaf9; --brand:#c2410c; --brand-dark:#c2410c; --soft:#fff7ed; --red:#dc2626; }
 html,body{margin:0;padding:0}
 body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
 button{font:inherit;cursor:pointer}
@@ -272,7 +272,7 @@ body{font-size:15px}
  .message.assistant .bubble .plan-total{border-bottom:0;padding-top:10px;font-weight:700}
  .message.assistant .bubble .reply-actions{display:grid;gap:8px;margin-top:12px}
  .message.assistant .bubble .reply-actions button{height:48px;border-radius:14px;font-size:15px;font-weight:600;border:0}
- .message.assistant .bubble .reply-actions .yes{background:#EA580C;color:#FFF}
+ .message.assistant .bubble .reply-actions .yes{background:#c2410c;color:#fff}
  .message.assistant .bubble .reply-actions .no{background:#FFF;color:#44403C;border:1px solid #E7E5E4}
  .tool-trace summary{font-size:13px;color:#78716C}
  .voice-box{margin:0 16px 8px;border:1px solid #E7E5E4;border-radius:18px;padding:12px 14px;background:#FAFAF9}
@@ -363,3 +363,18 @@ input[type=checkbox]{width:24px;height:24px}
 .empty-state h2{width:auto;max-width:640px}
 .empty-state .suggestions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
 .empty-state .suggestions button{min-width:200px;text-align:left}
+.reply-actions{display:flex;flex-wrap:wrap;gap:8px}
+.reply-actions button{flex:1 1 160px;min-height:48px;height:auto;padding:12px 16px;white-space:normal}
+@media(min-width:768px){
+ .chat-card{display:flex;flex-direction:column;height:calc(100vh - 140px)}
+ .chat-card .messages{flex:1;overflow-y:auto;min-height:0}
+ .chat-dock{position:static}
+ .empty-state{display:block;width:100%}
+ .empty-state h2{white-space:nowrap}
+}
+@media(max-width:767px){
+ .auth-card label{gap:4px}
+ .auth-card input{min-height:44px;padding:10px 12px}
+ .hero{padding:12px 0}
+ .hero h1{font-size:28px;margin:6px 0}
+}
