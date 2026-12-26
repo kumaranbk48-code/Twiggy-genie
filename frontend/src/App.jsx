@@ -117,7 +117,7 @@ function AuthForm({ onAuth }) {
   const verifyToken = params.get('verify');
   const [mode, setMode] = useState(resetToken ? 'reset' : (localStorage.getItem('twiggy_auth_mode') || 'signup'));
   const [form, setForm] = useState({
-    name: '', email: '', password: '', confirmPassword: '', phone: '', address: '', city: 'Bengaluru', lat: null, lng: null,
+    name: '', email: '', password: '', phone: '', address: '', city: 'Bengaluru', lat: null, lng: null,
     diet: 'veg', allergens: '', budget: 500,
   });
   const [message, setMessage] = useState('');
@@ -160,7 +160,6 @@ function AuthForm({ onAuth }) {
     if (mode !== 'forgot' && (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/[0-9]/.test(form.password))) {
       errors.password = 'Use at least 8 characters with a letter and a number.';
     }
-    if ((mode === 'signup' || mode === 'reset') && form.password !== form.confirmPassword) errors.confirmPassword = 'Passwords do not match.';
     setFieldErrors(errors);
     if (Object.keys(errors).length) { setBusy(false); return; }
     try {
@@ -225,8 +224,8 @@ function AuthForm({ onAuth }) {
 
       <form className="card auth-card" onSubmit={submit}>
         <div className="tabs">
-          <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '', confirmPassword: '' })); }}>Sign up</button>
-          <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '', confirmPassword: '' })); }}>Log in</button>
+          <button type="button" className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '' })); }}>Sign up</button>
+          <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => { setMode('login'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '' })); }}>Log in</button>
         </div>
         {mode === 'signup' && <label>Name<input id="name" name="name" autoComplete="name" required {...field('name')} placeholder="Your Name" />{fieldErrors.name && <small className="error">{fieldErrors.name}</small>}</label>}
         {mode !== 'reset' && <label>Email<input id="email" name="email" autoComplete="email" required type="email" {...field('email')} placeholder="you@example.com" />{fieldErrors.email && <small className="error">{fieldErrors.email}</small>}{error && /already has an account/.test(error) && <small className="error" role="alert">That email already has an account. <button type="button" className="link-button" onClick={() => { setMode('login'); setError(''); }}>Log in instead</button></small>}</label>}
@@ -261,7 +260,7 @@ function AuthForm({ onAuth }) {
         </button>
         {mode === 'login' && (
           <div className="auth-links">
-            <button type="button" onClick={() => { setMode('forgot'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '', confirmPassword: '' })); }}>Forgot password?</button>
+            <button type="button" onClick={() => { setMode('forgot'); setMessage(''); setError(''); setForm((f) => ({ ...f, password: '' })); }}>Forgot password?</button>
           </div>
         )}
       </form>
@@ -1052,12 +1051,13 @@ export default function App() {
                 <div className="more-rows">
                   <button onClick={() => setSheet('ideas')}><span>💡 Ideas for you<small>Meal ideas for your city and weather</small></span><span>›</span></button>
                   <button onClick={() => setSheet('group')}><span>👥 Group order<small>Start or join with a code</small></span><span>›</span></button>
+                  <button onClick={() => setSheet('account')}><span>🛡️ Profile & safety rules<small>Diet, allergens, budget</small></span><span>›</span></button>
                   <button onClick={() => setSheet('order')}><span>🛵 Latest order<small>Track or cancel your order</small></span><span>›</span></button>
                 </div>
               )}
               {sheet === 'ideas' && <SuggestionsPanel token={token} onSend={(t)=>{closeSheet();send(t);}} />}
               {sheet === 'group' && <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} user={user} />}
-              {sheet === 'order' && (order ? <aside className="card order-panel"><h2>Latest order</h2><p><strong>{order.id}</strong> • {order.restaurant?.name}</p><div className="status-pill">{order.status.replaceAll('_',' ')}</div><p>{order.items?.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</p><p>Total {money(order.total)}{['DELIVERED','CANCELLED'].includes(order.status) ? '' : ` • ETA ${order.eta_minutes} min`}</p><ol className="order-steps">{['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].map((step) => <li key={step} className={['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(step) <= ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(order.status) ? 'done' : ''}>{step.replaceAll('_',' ')}</li>)}</ol>{order.can_cancel && <button onClick={async () => { try { const data = await api(`/api/orders/${order.id}/cancel`, token, { method: 'POST', body: '{}' }); setOrder(data.order); } catch (e) { alert(e.message); } }}>Cancel order</button>}</aside> : <div className="order-empty"><div className="order-empty-icon">🛵</div><strong>No orders yet</strong><p>Your first order will show here with live status.</p><button onClick={() => setSheet(null)}>Browse dishes</button></div>)}
+              {sheet === 'order' && (order ? <aside className="card order-panel"><h2>Latest order</h2><p><strong>{order.id}</strong> • {order.restaurant?.name}</p><div className="status-pill">{order.status.replaceAll('_',' ')}</div><p>{order.items?.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</p><p>Total {money(order.total)}{['DELIVERED','CANCELLED'].includes(order.status) ? '' : ` • ETA ${order.eta_minutes} min`}</p><ol className="order-steps">{['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].map((step) => <li key={step} className={['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(step) <= ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(order.status) ? 'done' : ''}>{step.replaceAll('_',' ')}{order.history?.find((h) => h.status === step) ? ` ${new Date(order.history.find((h) => h.status === step).at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}` : ''}</li>)}</ol>{order.can_cancel && <button onClick={async () => { try { const data = await api(`/api/orders/${order.id}/cancel`, token, { method: 'POST', body: '{}' }); setOrder(data.order); } catch (e) { alert(e.message); } }}>Cancel order</button>}</aside> : <div className="order-empty"><div className="order-empty-icon">🛵</div><strong>No orders yet</strong><p>Your first order will show here with live status.</p><button onClick={() => setSheet(null)}>Browse dishes</button></div>)}
               {sheet === 'account' && (
                 <div className="account-sheet">
                   <p><strong>{user.name}</strong><br /><span className="muted">{user.email}</span></p>

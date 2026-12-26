@@ -201,10 +201,9 @@ export class GenieAgent {
         if (!alreadyInCart) intent = { ...intent, action: 'order', edit_type: null };
       }
 
-      if (intent.action === 'order' && !intent.budget && state.last_budget) {
-        intent = { ...intent, budget: state.last_budget, budget_carried: true };
-      }
-      if (intent.action === 'order' && intent.budget) state.last_budget = intent.budget;
+      // One budget: profile is source of truth. A number in a message
+      // applies to that request only and never persists.
+      delete state.last_budget;
 
       if (intent.action === 'order') {
         const counts = explicitCounts(text);
@@ -630,10 +629,10 @@ export class GenieAgent {
     state.last_intent = intent;
     this.commerce.saveChatState(user.id, state);
 
-    const allergens = intent.extra_allergens || [];
+    const allergens = [...new Set([...(user.allergens || []), ...(intent.extra_allergens || [])])];
     const lines = items.map((item) => {
       const status = allergenStatus(item.dish, allergens);
-      return `• ${item.quantity} × ${item.dish.name} (${item.dish.restaurant_name}) — ${money(item.dish.price * item.quantity)}${status ? ` • ${status}` : ''}`;
+      return `• ${item.quantity} × ${item.dish.name} (${item.dish.restaurant_name}) — ${money(item.dish.price * item.quantity)} • ${status || `allergens in ingredients: ${item.dish.allergens?.length ? item.dish.allergens.map(allergenWord).join(', ') : 'none listed'}`}`;
     });
     lines.push(`• Subtotal: ${money(estimate.subtotal ?? items.reduce((sum, item) => sum + item.dish.price * item.quantity, 0))}`);
     lines.push(`• Delivery: ${estimate.delivery_fee ? money(estimate.delivery_fee) : 'Free'}`);
