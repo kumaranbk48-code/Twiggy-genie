@@ -32,6 +32,7 @@ export async function initPg() {
     );
     CREATE INDEX IF NOT EXISTS messages_account_idx ON messages (account_id, id);
   `);
+  await createMirrorTables().catch((e) => console.error('mirror tables', e.message));
   const check = await pool.query('SELECT 1 AS ok');
   console.log('Postgres SELECT 1 result:', JSON.stringify(check.rows));
   const count = await pool.query('SELECT count(*)::int AS n FROM accounts');
@@ -73,4 +74,53 @@ export async function loadMessages(accountId, limit = 100) {
     [accountId, limit],
   );
   return rows.reverse().map((r) => ({ role: r.role, text: r.content, tools: [] }));
+}
+
+export const MIRROR_TABLES = {
+  carts: ['user_id', 'restaurant_id', 'updated_at'],
+  cart_items: ['user_id', 'dish_id', 'quantity'],
+  confirmations: ['id', 'user_id', 'cart_hash', 'snapshot_json', 'expires_at', 'used_at', 'created_at'],
+  orders: ['id', 'user_id', 'restaurant_id', 'status', 'address', 'subtotal', 'delivery_fee', 'total', 'eta_minutes', 'placed_at', 'updated_at'],
+  order_items: ['order_id', 'dish_id', 'name', 'unit_price', 'quantity'],
+  chat_state: ['user_id', 'state_json', 'updated_at'],
+  group_orders: ['code', 'host_user_id', 'restaurant_id', 'status', 'expires_at', 'created_at'],
+  group_items: ['id', 'group_code', 'guest_name', 'dish_id', 'quantity', 'created_at'],
+};
+const PK = { carts: 'user_id', cart_items: 'user_id,dish_id', confirmations: 'id', orders: 'id', order_items: 'order_id,dish_id', chat_state: 'user_id', group_orders: 'code', group_items: 'id' };
+
+export async function createMirrorTables() {
+  if (!pool) return;
+  for (const [table, cols] of Object.entries(MIRROR_TABLES)) {
+    const defs = cols.map((c) => `${c} TEXT`).join(', ');
+    await pool.query(`CREATE TABLE IF NOT EXISTS ${table} (${defs}, PRIMARY KEY (${PK[table]}))`);
+  }
+}
+
+export function mirrorSnapshot(db) {
+  if (!pool) return;
+  (async () => {
+    for (const [table, cols] of Object.entries(MIRROR_TABLES)) {
+      const rows = db.prepare(`SELECT ${cols.join(',')} FROM ${table}`).all();
+      await pool.query(`DELETE FROM ${table}`);
+      for (const row of rows) {
+        const vals = cols.map((c) => (row[c] === null || row[c] === undefined ? null : String(row[c])));
+        const ph = cols.map((_, i) => `$${i + 1}`).join(',');
+        const updates = cols.map((c) => `${c}=EXCLUDED.${c}`).join(',');
+        await pool.query(
+          `INSERT INTO ${table} (${cols.join(',')}) VALUES (${ph}) ON CONFLICT (${PK[table]}) DO UPDATE SET ${updates}`, vals);
+      }
+    }
+  })().catch((e) => console.error('mirrorSnapshot failed', e.message));
+}
+
+export async function restoreMirror(db) {
+  if (!pool) return 0;
+  await createMirrorTables();
+  let total = 0;
+  for (const [table, cols] of Object.entries(MIRROR_TABLES)) {
+    const { rows } = await pool.query(`SELECT ${cols.join(',')} FROM ${table}`);
+    const stmt = db.prepare(`INSERT OR REPLACE INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`);
+    for (const row of rows) { try { stmt.run(...cols.map((c) => row[c])); total += 1; } catch { /* FK order */ } }
+  }
+  return total;
 }

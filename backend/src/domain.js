@@ -264,7 +264,7 @@ export class Commerce {
     }
   }
 
-  updateProfile(userId, patch) {
+  updateProfile(userId, patch) { const _before = this.getUser(userId);
     const current = this.getUser(userId);
     if (!current) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
     const next = {
@@ -282,7 +282,10 @@ export class Commerce {
       UPDATE users SET name=?, address=?, city=?, lat=?, lng=?, diet=?, allergens_json=?, budget=?, phone=? WHERE id=?
     `).run(next.name, next.address, next.city, next.lat, next.lng, next.diet, JSON.stringify(next.allergens), next.budget, next.phone, userId);
     this.invalidateConfirmations(userId);
-    return this.getUser(userId);
+    const updated = this.getUser(userId);
+    const row = this.db.prepare('SELECT password_hash FROM users WHERE id=?').get(userId);
+    saveAccount(updated, row?.password_hash);
+    return updated;
   }
 
   restaurantRow(id) {
