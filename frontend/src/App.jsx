@@ -326,6 +326,12 @@ function AssistantReply({ text, onSend, dishes, confirmationLabel, nextAction, n
           ? <div className={`plan-row ${/^total$/i.test(b.label) ? 'plan-total' : ''} ${b.value.length > 40 ? 'plan-alt' : ''}`} key={i}><span className="name label">{b.label}</span><span className="amt value">{b.value}</span></div>
           : <p key={i}>{b.text}</p>)}
       <DishCards dishes={dishes} onSend={onSend} />
+      {isLatest && onSend && /increase the budget or ETA|relax the budget/i.test(text) && (
+        <div className="reply-actions">
+          <button className="yes" onClick={() => onSend('increase the budget a little')}>Increase budget</button>
+          <button className="no" onClick={() => onSend('widen the ETA a little')}>Widen ETA</button>
+        </div>
+      )}
       {isLatest && (hasYesNo || needsConfirmation) && onSend && (
         <div className="reply-actions">
           <button className="yes" onClick={() => onSend(nextAction === 'place_order' ? 'place this order' : 'yes')}>
@@ -714,11 +720,12 @@ export default function App() {
             const nextOrder = JSON.parse(dataText).order;
             setOrder(nextOrder);
             if (lastOrderStatusRef.current && lastOrderStatusRef.current !== nextOrder.status) {
-              setMessages((old) => [...old, {
-                role: 'assistant',
-                text: `Order update: ${nextOrder.id} is now ${nextOrder.status.replaceAll('_', ' ')}.`,
-                tools: [],
-              }]);
+              setMessages((old) => {
+                const text = `Order ${nextOrder.id} • ${nextOrder.status.replaceAll('_', ' ')} • Total ${money(nextOrder.total)}${['DELIVERED','CANCELLED'].includes(nextOrder.status) ? '' : ` • ETA ${nextOrder.eta_minutes} min`}`;
+                const idx = old.findIndex((m) => m.orderCardId === nextOrder.id);
+                if (idx >= 0) { const copy = [...old]; copy[idx] = { ...copy[idx], text }; return copy; }
+                return [...old, { role: 'assistant', text, tools: [], orderCardId: nextOrder.id }];
+              });
             }
             lastOrderStatusRef.current = nextOrder.status;
           }
@@ -948,7 +955,7 @@ export default function App() {
           )}
           {messages.map((message, index) => (
               <div className={`message ${message.role}`} key={index}>
-                <div className="bubble">{message.role === 'assistant' ? <AssistantReply text={message.text} onSend={send} dishes={message.dishes} confirmationLabel={message.confirmationLabel} nextAction={message.nextAction} needsConfirmation={message.needsConfirmation} isLatest={index === messages.length - 1} /> : message.text}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /></span>}</div>
+                <div className="bubble">{message.role === 'assistant' ? <AssistantReply text={message.text} onSend={send} dishes={message.dishes} confirmationLabel={message.confirmationLabel} nextAction={message.nextAction} needsConfirmation={message.needsConfirmation} isLatest={index === messages.length - 1} /> : message.text}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /> Genie is checking your diet and budget...</span>}</div>
                 <ToolTrace tools={message.tools} />
               </div>
             ))}
@@ -1054,7 +1061,7 @@ export default function App() {
               )}
               {sheet === 'ideas' && <SuggestionsPanel token={token} onSend={(t)=>{closeSheet();send(t);}} />}
               {sheet === 'group' && <GroupPanel token={token} initialCode={initialGroupCode} onCart={setCart} user={user} />}
-              {sheet === 'order' && (order ? <aside className="card order-panel"><h2>Latest order</h2><p><strong>{order.id}</strong> • {order.restaurant?.name}</p><div className="status-pill">{order.status.replaceAll('_',' ')}</div><p>Total {money(order.total)}</p></aside> : <div className="order-empty"><div className="order-empty-icon">🛵</div><strong>No orders yet</strong><p>Your first order will show here with live status.</p><button onClick={() => setSheet(null)}>Browse dishes</button></div>)}
+              {sheet === 'order' && (order ? <aside className="card order-panel"><h2>Latest order</h2><p><strong>{order.id}</strong> • {order.restaurant?.name}</p><div className="status-pill">{order.status.replaceAll('_',' ')}</div><p>{order.items?.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</p><p>Total {money(order.total)}{['DELIVERED','CANCELLED'].includes(order.status) ? '' : ` • ETA ${order.eta_minutes} min`}</p><ol className="order-steps">{['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].map((step) => <li key={step} className={['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(step) <= ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].indexOf(order.status) ? 'done' : ''}>{step.replaceAll('_',' ')}</li>)}</ol>{order.can_cancel && <button onClick={async () => { try { const data = await api(`/api/orders/${order.id}/cancel`, token, { method: 'POST', body: '{}' }); setOrder(data.order); } catch (e) { alert(e.message); } }}>Cancel order</button>}</aside> : <div className="order-empty"><div className="order-empty-icon">🛵</div><strong>No orders yet</strong><p>Your first order will show here with live status.</p><button onClick={() => setSheet(null)}>Browse dishes</button></div>)}
               {sheet === 'account' && (
                 <div className="account-sheet">
                   <p><strong>{user.name}</strong><br /><span className="muted">{user.email}</span></p>

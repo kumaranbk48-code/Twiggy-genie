@@ -342,3 +342,17 @@ body{font-size:15px}
 .plan-row{display:flex;justify-content:space-between;gap:16px;padding:4px 0}
 .plan-row .amt{text-align:right}
 .plan-row.plan-total{font-weight:700;font-size:16px;color:#1C1917;border-top:1px solid #E7E5E4;margin-top:4px;padding-top:8px}
+:root{--brand:#c2410c}
+.reply-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;max-width:420px}
+.reply-actions button{height:48px;border-radius:14px;font-size:15px;font-weight:600;border:0;cursor:pointer}
+.reply-actions .yes{background:#c2410c;color:#fff}
+.reply-actions .no{background:#fff;color:#44403c;border:1px solid #e7e5e4}
+@media(min-width:768px){
+ .composer{position:sticky;bottom:16px;z-index:5}
+ .side-column{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto}
+ .empty-state h2{max-width:640px}
+}
+input[type=checkbox]{width:24px;height:24px}
+.order-steps{display:grid;gap:6px;padding-left:20px}
+.order-steps li{color:#78716c}
+.order-steps li.done{color:#1c1917;font-weight:600}
