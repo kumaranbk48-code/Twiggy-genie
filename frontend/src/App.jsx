@@ -245,7 +245,8 @@ function AuthForm({ onAuth }) {
         )}
         {mode !== 'forgot' && <label className="check-row"><input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} /> Show password</label>}
         {mode === 'signup' && (
-          <>
+          <details className="optional-profile">
+            <summary>Optional: address, diet, allergens, budget</summary>
             <LocationField value={form} onChange={setForm} />
             <div className="two-col">
               <label>City<select {...field('city')}>{CITIES.map((city) => <option key={city}>{city}</option>)}</select></label>
@@ -256,11 +257,11 @@ function AuthForm({ onAuth }) {
             </div>
             <label>Allergens<input {...field('allergens')} placeholder="peanut, dairy, gluten" /></label>
             <label>Default budget (₹)<input type="number" min="0" {...field('budget')} /></label>
-          </>
+          </details>
         )}
         {message && <p className="success">{message}</p>}
         {devLink && <p className="dev-link">Demo link: <a href={devLink}>{devLink}</a></p>}
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && <p className="error" role="alert">{error} {/already has an account/.test(error) && <button type="button" className="link-button" onClick={() => { setMode('login'); setError(''); }}>Log in instead</button>}</p>}
         <button className="primary" disabled={busy}>
           {busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'login' ? 'Log in' : mode === 'forgot' ? 'Send reset link' : 'Reset password'}
         </button>
@@ -442,7 +443,7 @@ function ProfilePanel({ user, token, onUser, onCart, tokenForCart, onDeleteAccou
   });
   return (
     <details className="card profile-panel">
-      <summary>Profile & safety rules</summary>
+      <summary><span>🛡️ Profile & safety rules</span><span aria-hidden="true">›</span></summary>
       <form onSubmit={save}>
         <LocationField value={form} onChange={(next) => { setForm(next); setSaved(false); }} />
         <div className="two-col">
@@ -949,7 +950,7 @@ export default function App() {
               <div className="suggestions">
                 <button onClick={() => send('Spicy veg under ₹300 in 30 minutes')}>Spicy veg under ₹300</button>
                 <button onClick={() => send('Light Jain lunch')}>Light Jain lunch</button>
-                <button onClick={() => send('Kuch teekha chahiye, ₹300 ke andar')}>Kuch teekha, ₹300 ke andar</button>
+                <button onClick={() => send('Chicken biryani under ₹400')}>Chicken biryani under ₹400</button>
               </div>
             </div>
           )}

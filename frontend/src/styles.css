@@ -356,3 +356,10 @@ input[type=checkbox]{width:24px;height:24px}
 .order-steps{display:grid;gap:6px;padding-left:20px}
 .order-steps li{color:#78716c}
 .order-steps li.done{color:#1c1917;font-weight:600}
+.optional-profile summary{cursor:pointer;font-weight:600;padding:10px 0}
+.link-button{background:none;border:0;color:#c2410c;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+.profile-panel summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;padding:6px 0;list-style:none}
+.empty-state{display:block;text-align:left}
+.empty-state h2{width:auto;max-width:640px}
+.empty-state .suggestions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+.empty-state .suggestions button{min-width:200px;text-align:left}
