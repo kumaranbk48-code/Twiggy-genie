@@ -592,7 +592,9 @@ export class GenieAgent {
 
   sortCandidates(user, intent, candidates) {
     const targetBudget = intent.budget || user.budget || null;
+    const wantsDessert = /dessert|sweet|rasmalai|gulab|ice cream|cake|kulfi/.test(String(intent.query || '').toLowerCase()) || intent.cuisine === 'Desserts';
     return [...candidates]
+      .filter((dish) => wantsDessert || !/rasmalai|gulab jamun|ice cream|cake|brownie|kulfi|custard|pudding|halwa|jalebi|ladoo|barfi|kheer|falooda|sundae|pastry|mousse|tiramisu|cheesecake/.test(dish.name.toLowerCase()))
       .filter((dish) => !intent.max_eta_minutes || dish.eta_minutes <= intent.max_eta_minutes)
       .sort((a, b) => {
         const perDish = intent.distinct_dishes > 1 ? 1 : intent.quantity;
@@ -908,6 +910,12 @@ export class GenieAgent {
     }
 
     candidates = this.sortCandidates(user, intent, candidates);
+    if (!candidates.length) {
+      const mains = await this.searchCandidates(user, intent, tools, { query: null, cuisine: null, max_price: 100000 });
+      candidates = this.sortCandidates(user, intent, mains);
+      substitutionRequired = true;
+      note = note || `I could not find that exact option open in ${user.city}, so here is the closest main dish:`;
+    }
     const existingCart = this.commerce.viewCart(user);
 
     if (intent.distinct_dishes > 1) {
