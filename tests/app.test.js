@@ -123,7 +123,14 @@ test('eval token, MCP auth, tool list and confirmation flow', async (t) => {
 
   const noConfirmation = await callTool(base, token, 'place_order', {});
   assert.equal(noConfirmation.isError, true);
-  assert.equal(noConfirmation.structuredContent.error.code, 'CONFIRMATION_REQUIRED');
+  // confirmation_id is required in the published schema, so the MCP layer
+  // rejects the call before it reaches placeOrder.
+  const placeTool = list.data.result.tools.find((tool) => tool.name === 'place_order');
+  assert.deepEqual(placeTool.inputSchema.required, ['confirmation_id']);
+  const menuTool = list.data.result.tools.find((tool) => tool.name === 'get_menu');
+  assert.deepEqual(menuTool.inputSchema.required, ['restaurant_id']);
+  const addTool = list.data.result.tools.find((tool) => tool.name === 'add_to_cart');
+  assert.deepEqual(addTool.inputSchema.required, ['dish_id']);
 
   const preview = await callTool(base, token, 'preview_order', {});
   const confirmationId = preview.structuredContent.confirmation_id;
@@ -578,4 +585,27 @@ test('frontend sheet traps focus, Esc closes and focus returns to opener', async
   assert.match(source, /sheetOpenerRef\.current\?\.focus/);
   assert.match(source, /className="dish-card"/);
   assert.match(source, /Place this order/);
+});
+
+
+test('place_order above Rs 2,000 needs confirm_high_value in code', async (t) => {
+  const { server, base } = await start();
+  t.after(() => server.close());
+  const token = await evalToken(base, { budget: 100000 });
+  // Add enough of one dish to exceed Rs 2,000.
+  const menu = await callTool(base, token, 'get_menu', { restaurant_id: 'R001' });
+  const dish = menu.structuredContent.dishes.find((d) => d.safe_for_user);
+  await callTool(base, token, 'add_to_cart', { dish_id: dish.id, quantity: 20 });
+  const preview = await callTool(base, token, 'preview_order', {});
+  assert.ok(preview.structuredContent.total > 2000, `total ${preview.structuredContent.total}`);
+  const refused = await callTool(base, token, 'place_order', {
+    confirmation_id: preview.structuredContent.confirmation_id,
+  });
+  assert.equal(refused.isError, true);
+  assert.equal(refused.structuredContent.error.code, 'HIGH_VALUE_CONFIRMATION_REQUIRED');
+  const placed = await callTool(base, token, 'place_order', {
+    confirmation_id: preview.structuredContent.confirmation_id,
+    confirm_high_value: true,
+  });
+  assert.equal(placed.structuredContent.order.status, 'PLACED');
 });

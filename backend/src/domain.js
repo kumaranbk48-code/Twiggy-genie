@@ -368,6 +368,7 @@ export class Commerce {
         if (!safetyCheck(user, dish, filters).safe) return false;
         if (filters.vegOnly && dish.veg_type !== 'veg') return false;
         if (filters.maxPrice && dish.price > Number(filters.maxPrice)) return false;
+        if (filters.minRating && dish.rating < Number(filters.minRating)) return false;
         if (filters.minSpice !== undefined && dish.spice_level < Number(filters.minSpice)) return false;
         if (filters.maxSpice !== undefined && dish.spice_level > Number(filters.maxSpice)) return false;
         if (query) {
@@ -609,11 +610,12 @@ export class Commerce {
     const snapshot = JSON.parse(confirmation.snapshot_json);
     const cart = this.viewCart(user);
     if (!cart.restaurant?.is_open) throw new AppError(409, 'RESTAURANT_CLOSED', 'This restaurant is closed and cannot take orders.');
-    // The preview already showed warnings. A valid confirmation_id is the
-    // user's explicit yes, so extra boolean flags are accepted for clarity
-    // but are not a second secret and do not block a valid confirmation.
-    void confirmHighValue;
-    void confirmOverBudget;
+    if (cart.total > 2000 && confirmHighValue !== true) {
+      throw new AppError(409, 'HIGH_VALUE_CONFIRMATION_REQUIRED', 'This order is above Rs 2,000. Confirm the high value explicitly with confirm_high_value: true.');
+    }
+    if (user.budget && cart.total > user.budget && confirmOverBudget !== true) {
+      throw new AppError(409, 'OVER_BUDGET_CONFIRMATION_REQUIRED', 'This order is above your budget. Confirm explicitly with confirm_over_budget: true.');
+    }
 
     const orderId = `ORD-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     const now = new Date().toISOString();

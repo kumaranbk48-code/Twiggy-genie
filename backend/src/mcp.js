@@ -39,7 +39,7 @@ const outputSchemas = {
   menu: z.looseObject({ ok: z.boolean(), restaurant: restaurantSchema.optional(), dishes: z.array(dishSchema).optional(), error: z.looseObject({ code: z.string(), message: z.string() }).optional() }),
   cart: z.looseObject({ ok: z.boolean(), cart: cartSchema.optional(), error: z.looseObject({ code: z.string(), message: z.string() }).optional() }),
   preview: z.looseObject({
-    ok: z.boolean(), confirmation_id: z.string().optional().describe('Required confirmation id returned by preview_order'), expires_at: z.string().optional(),
+    ok: z.boolean(), confirmation_id: z.string().describe('Required confirmation id returned by preview_order'), expires_at: z.string().optional(),
     address: z.string().optional(), cart: cartSchema.optional(), total: z.number().optional(),
     eta_minutes: z.number().optional(), warnings: z.array(z.string()).optional(),
     requires_high_value_confirmation: z.boolean().optional(),
@@ -153,7 +153,7 @@ export function createMcpServer(user, commerce) {
   register(server, 'get_menu',
     'Get a restaurant menu. Each dish is marked safe_for_user with reasons when it breaks diet/allergen rules.',
     {
-      restaurant_id: z.string().optional().describe('Required restaurant id, for example R001'),
+      restaurant_id: z.string().describe('Required restaurant id, for example R001'),
       id: z.string().optional(),
       safe_only: z.boolean().optional(),
       veg_only: z.boolean().optional(),
@@ -172,7 +172,7 @@ export function createMcpServer(user, commerce) {
   register(server, 'add_to_cart',
     'Add a dish to the authenticated user cart. Closed restaurants, allergen dishes and diet-breaking dishes are rejected in code.',
     {
-      dish_id: z.string().optional().describe('Required dish id, for example D0001'),
+      dish_id: z.string().describe('Required dish id, for example D0001'),
       id: z.string().optional(),
       quantity: z.number().int().min(1).max(20).optional(),
       qty: z.number().int().min(1).max(20).optional(),
@@ -194,7 +194,7 @@ export function createMcpServer(user, commerce) {
 
   register(server, 'remove_from_cart',
     'Remove one dish from the cart.',
-    { dish_id: z.string().optional(), id: z.string().optional() }, { destructiveHint: true },
+    { dish_id: z.string(), id: z.string().optional() }, { destructiveHint: true },
     (args) => ({ cart: commerce.removeFromCart(user, args.dish_id || args.id) }));
 
   register(server, 'clear_cart',
@@ -215,7 +215,7 @@ export function createMcpServer(user, commerce) {
   register(server, 'place_order',
     'Place an order only with a valid, unexpired confirmation_id from preview_order. Preview warnings must be shown to the user; after they say yes, the valid confirmation_id is enough. Optional flags can record high-value/over-budget acknowledgement.',
     {
-      confirmation_id: z.string().optional().describe('Required confirmation id returned by preview_order'),
+      confirmation_id: z.string().describe('Required confirmation id returned by preview_order'),
       confirmationId: z.string().optional(),
       confirm_high_value: z.boolean().optional(),
       confirmHighValue: z.boolean().optional(),
@@ -232,12 +232,12 @@ export function createMcpServer(user, commerce) {
 
   register(server, 'track_order',
     'Track one order belonging to the authenticated user through the simulated lifecycle.',
-    { order_id: z.string().optional(), id: z.string().optional() }, { readOnlyHint: true },
+    { order_id: z.string(), id: z.string().optional() }, { readOnlyHint: true },
     (args) => ({ order: commerce.trackOrder(user, args.order_id || args.id) }), outputSchemas.order);
 
   register(server, 'cancel_order',
     'Cancel an order before it is out for delivery.',
-    { order_id: z.string().optional(), id: z.string().optional() }, { destructiveHint: true },
+    { order_id: z.string(), id: z.string().optional() }, { destructiveHint: true },
     (args) => ({ order: commerce.cancelOrder(user, args.order_id || args.id) }), outputSchemas.order);
 
   return server;
