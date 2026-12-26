@@ -320,8 +320,8 @@ function AssistantReply({ text, onSend, dishes, confirmationLabel, nextAction, n
   }
   return (
     <>
-      {blocks.filter((b) => b.type !== 'plan' || (b.value && !b.value.startsWith('__'))).map((b, i) => b.type === 'list'
-        ? <ul key={i}>{b.items.map((item, j) => <li key={j}>{item}</li>)}</ul>
+      {blocks.filter((b) => (b.type !== 'plan' || (b.value && !b.value.startsWith('__'))) && (b.type !== 'list' || b.items.some((x) => x.trim())) && (b.type !== 'text' || b.text.trim())).map((b, i) => b.type === 'list'
+        ? <ul key={i}>{b.items.filter((item) => item.trim()).map((item, j) => <li key={j}>{item}</li>)}</ul>
         : b.type === 'plan'
           ? <div className={`plan-row ${/^total$/i.test(b.label) ? 'plan-total' : ''} ${b.value.length > 40 ? 'plan-alt' : ''}`} key={i}><span className="name label">{b.label}</span><span className="amt value">{b.value}</span></div>
           : <p key={i}>{b.text}</p>)}

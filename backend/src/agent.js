@@ -117,7 +117,7 @@ function candidateScore(dish, intent) {
   }
   if (intent.cuisine && cuisine.includes(String(intent.cuisine).toLowerCase())) score += 30;
   const wantsDessert = /dessert|sweet|rasmalai|gulab|ice cream|cake/.test(query) || intent.cuisine === 'Desserts';
-  if (!wantsDessert && (cuisine.includes('dessert') || /rasmalai|gulab jamun|ice cream|cake|brownie|kulfi/.test(dishName))) score -= 90;
+  if (!wantsDessert && (cuisine.includes('dessert') || /rasmalai|gulab jamun|ice cream|cake|brownie|kulfi/.test(dishName))) score -= 1000;
   if (intent.min_spice && dish.spice_level >= intent.min_spice) score += 8;
   if (intent.max_spice !== null && intent.max_spice !== undefined && dish.spice_level <= intent.max_spice) score += 5;
   return score;
@@ -632,7 +632,7 @@ export class GenieAgent {
       quantityNote = intent.total_portions
         ? `${intent.total_portions} portions total, split ${items.map((item) => item.quantity).join(' + ')} across the dishes.`
         : `You did not state portions, so I planned 1 portion of each dish (${items.length} portions total).`;
-    } else if (!intent.quantity_stated) {
+    } else if (!intent.quantity_stated && items.every((item) => item.quantity === 1)) {
       quantityNote = 'You did not state a quantity, so I planned 1 portion.';
     } else if (items.length === 1) {
       quantityNote = `Quantity: exactly ${items[0].quantity}.`;
