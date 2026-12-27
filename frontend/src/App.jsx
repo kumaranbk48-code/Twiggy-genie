@@ -650,7 +650,7 @@ export default function App() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(`twiggy_chat_${nextUser.id}`) || 'null'); } catch { saved = null; }
     setMessages(Array.isArray(saved) && saved.length ? saved : [{ role: 'assistant', text: 'Hi! Tell me what you feel like eating. I’ll check your diet/allergens, show a cart preview, and wait for your yes.', tools: [] }]);
-    setCart(null); setOrder(null); setPendingProposal(null); setNeedsConfirmation(false);
+    setCart(null); setOrder(null); setPendingProposal(null); setNeedsConfirmation(false); setSheet(null);
     localStorage.setItem('twiggy_token', nextToken);
     localStorage.setItem('twiggy_user', JSON.stringify(nextUser));
     setToken(nextToken);
@@ -668,7 +668,7 @@ export default function App() {
     setCart(null);
     setOrder(null);
     setMessages([{ role: 'assistant', text: 'Hi! Tell me what you feel like eating.', tools: [] }]);
-    setPendingProposal(null); setNeedsConfirmation(false);
+    setPendingProposal(null); setNeedsConfirmation(false); setSheet(null);
   }
 
   useEffect(() => {
@@ -759,6 +759,7 @@ export default function App() {
     setChatError(null);
     if (voiceState === 'error') setVoiceState('idle');
     setInput('');
+    document.querySelector('.composer textarea')?.style.setProperty('height', '');
     setVoiceText('');
     setBusy(true);
     setNeedsConfirmation(false);
@@ -957,7 +958,7 @@ export default function App() {
               <div className="chat-error" role="alert">
                 <div className="err-head">⚠ Message not sent</div>
                 <p className="err-body">Couldn't reach the kitchen. Check your connection and try again.</p>
-                <button className="err-retry" onClick={() => { setMessages((old) => { const copy=[...old]; const idx=copy.map(m=>m.role+':'+m.text).lastIndexOf('user:'+chatError.retryText); if(idx>=0) copy.splice(idx,1); return copy; }); send(chatError.retryText); }}>Try again</button>
+                <button type="button" onClick={() => setChatError(null)}>Dismiss</button><button className="err-retry" onClick={() => { setMessages((old) => { const copy=[...old]; const idx=copy.map(m=>m.role+':'+m.text).lastIndexOf('user:'+chatError.retryText); if(idx>=0) copy.splice(idx,1); return copy; }); send(chatError.retryText); }}>Try again</button>
               </div>
             )}
             <div ref={bottomRef} />
@@ -978,6 +979,12 @@ export default function App() {
               </div>
               {voiceState === 'listening' && <div className="meter">{Array.from({ length: 24 }).map((_, i) => <i key={i} style={{ height: `${meter[i]}px` }} />)}</div>}
               <p className={`voice-text ${voiceText ? '' : 'empty'}`}>{voiceText || 'Speak now…'}</p>
+              {voiceState === 'error' && (
+                <div className="voice-actions">
+                  <button type="button" onClick={() => setVoiceState('idle')}>Close</button>
+                  <button type="button" className="stop" onClick={startVoice}>Retry</button>
+                </div>
+              )}
               {voiceState === 'listening' && (
                 <div className="voice-actions">
                   <button type="button" className="stop" onClick={() => stopVoice(false)}>Stop</button>
