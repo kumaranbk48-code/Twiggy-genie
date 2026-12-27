@@ -12,6 +12,22 @@ Order food from any MCP-capable AI assistant, or from Twiggy's own Genie web cha
 - **Safety in code:** diet/allergen checks, closed-restaurant checks, budget/high-value confirmation and prompt-injection sanitisation are enforced by the backend, not only by a prompt.
 - **Bonus:** redesigned voice input/output, Hinglish through the LLM, preference memory (“reorder my usual”), live order tracking in chat, group orders, and time/weather suggestions.
 
+## Feature status
+
+| Area | Status | Notes |
+|---|---|---|
+| MCP server (`/mcp`, Streamable HTTP) | Done | Eight required tools plus four extra cart tools. Bearer auth, per-user isolation. |
+| Confirmation flow | Done | Five-minute, single-use `confirmation_id`, bound to one cart snapshot. |
+| Guardrails | Done | Diet, allergen, veg and closed-restaurant refusals enforced in code, not in the prompt. Above Rs 2,000 or over budget asks again. |
+| Genie chat | Done | LLM intent parsing, one clarifying question for vague requests, substitution confirmation, SSE streaming. |
+| Order lifecycle | Done | Simulated PLACED to DELIVERED, about 30 seconds. |
+| Accounts | Done | Signup, login, bearer tokens, email verification, password reset. |
+| Persistence | Done | Accounts, chats, carts, orders and group orders in Postgres, restored on boot. |
+| Evals | Done | 40 intents, 38/40, 0 constraint violations. |
+| Email delivery | Partial | Needs `RESEND_API_KEY` and `EMAIL_FROM`. Without them no mail is sent. |
+| Payments | Not built | Orders are simulated, there is no payment step. |
+| Restaurant data | Seeded | A seeded catalogue, not a live restaurant provider. |
+
 ## Quick start
 
 Requirements: Node.js 22.5+ (Node 24 recommended).
@@ -207,7 +223,7 @@ Run all 40 supplied intents end to end:
 npm run eval
 ```
 
-Latest Gemini run (gemini-2.5-flash, 2026-12-26): 38/40 passed (95%), 0 constraint violations, average 6.1 tool calls, average latency 2,927 ms per intent. Both failures are the same request, "a dessert under ₹150", in a city where no safe dessert fits the budget, so Genie asked whether to relax the budget or the ETA rather than break a diet or allergen constraint.
+Latest Gemini run (`gemini-2.5-flash`, 2026-12-23): **39/40 passed (97.5%)**, **0 constraint violations**, average **6.97 tool calls**, average latency **3,293 ms** per intent. The one failure was a dessert under ₹150 in Hyderabad where no safe open option fit the total budget, so Genie asked whether to relax the budget instead of violating the constraint. Estimated cost is recorded as ₹0 because provider per-token prices were not configured; token usage is recorded per intent.
 
 Full machine-readable output is written to `eval-results.json`; a short summary is written to `eval-results.md`.
 
