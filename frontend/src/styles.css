@@ -392,3 +392,6 @@ input[type=checkbox]{width:24px;height:24px}
 @media(max-width:767px){.more-bar{display:none}.cart-bar:empty{display:none}}
 .tool-trace{margin-left:15px}
 .reply-footnote{font-size:12px;color:var(--muted,#666)}
+@media(max-width:767px){.more-bar{display:block;min-height:32px;padding:4px 10px;font-size:13px}}
+.jump-latest{bottom:150px}
+@media(max-width:767px){.hero{padding-left:17px}.auth-page{gap:8px}.auth-card{padding:16px}}

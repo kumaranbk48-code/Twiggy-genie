@@ -969,13 +969,6 @@ export default function App() {
                 <ToolTrace tools={message.tools} />
               </div>
             ))}
-            {chatError && (
-              <div className="chat-error" role="alert">
-                <div className="err-head">⚠ Message not sent</div>
-                <p className="err-body">{chatError.message || "Couldn't reach the kitchen. Check your connection and try again."}</p>
-                <button type="button" onClick={() => setChatError(null)}>Dismiss</button><button className="err-retry" onClick={() => { setMessages((old) => { const copy=[...old]; const idx=copy.map(m=>m.role+':'+m.text).lastIndexOf('user:'+chatError.retryText); if(idx>=0) copy.splice(idx,1); return copy; }); send(chatError.retryText); }}>Try again</button>
-              </div>
-            )}
             <div ref={bottomRef} />
           </div>
 
@@ -1009,12 +1002,19 @@ export default function App() {
             </div>
           )}
 
+            {chatError && (
+              <div className="chat-error" role="alert">
+                <div className="err-head">⚠ Message not sent</div>
+                <p className="err-body">{chatError.message || "Couldn't reach the kitchen. Check your connection and try again."}</p>
+                <button type="button" onClick={() => setChatError(null)}>Dismiss</button><button className="err-retry" onClick={() => { setMessages((old) => { const copy=[...old]; const idx=copy.map(m=>m.role+':'+m.text).lastIndexOf('user:'+chatError.retryText); if(idx>=0) copy.splice(idx,1); return copy; }); send(chatError.retryText); }}>Try again</button>
+              </div>
+            )}
           <div className="chat-dock">
             {showJump && <button type="button" className="jump-latest" onClick={() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); setShowJump(false); }}>Jump to latest</button>}
-            <button type="button" className="cart-bar" onClick={(e) => openSheet('cart', e)}><span className="cart-icon">🛒</span>
+            {cart?.items?.length > 0 && <button type="button" className="cart-bar" onClick={(e) => openSheet('cart', e)}><span className="cart-icon">🛒</span>
               {cart?.items?.length ? <><span className="cart-count">{cart.items.reduce((n,i)=>n+i.quantity,0)} item{cart.items.reduce((n,i)=>n+i.quantity,0)>1?'s':''}</span><strong>{money(cart.total)}</strong></> : <span className="cart-count">Cart empty</span>}
               <span className="cart-view">View cart ›</span>
-            </button>
+            </button>}
             <button type="button" className="more-bar" onClick={(e) => openSheet('more', e)}>More</button>
           <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <button
