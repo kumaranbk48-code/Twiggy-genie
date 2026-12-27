@@ -974,7 +974,9 @@ export class GenieAgent {
       const exact = candidates.some((dish) => queryWords.every((word) => dish.name.toLowerCase().includes(word)));
       if (!exact) {
         substitutionRequired = true;
-        note = `I could not find exact “${intent.query}” safely in ${user.city}. ${constraintNote(user, intent)}`;
+        note = /^(dessert|sweets|main|bread|rice|side|drink)$/i.test(intent.query.trim())
+          ? `Here is a ${intent.query.trim().toLowerCase()} that fits your budget:`
+          : `I could not find exact “${intent.query}” safely in ${user.city}.`;
       }
     }
     if (substitutionRequired) {
