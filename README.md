@@ -280,3 +280,10 @@ tests/         Node test suite
 ```
 
 See `ARCHITECTURE.md` for design decisions and `WALKTHROUGH.md` for a simple explanation script.
+
+## AI usage log
+
+- **Implementation:** written with an AI coding assistant, under the author's direction. Every change was reviewed before it was merged.
+- **Review and testing:** an independent AI agent read the code and tested the deployed site end to end, covering signup, chat, cart, every MCP tool and every guardrail. Its findings became the fix list for each round, and each fix was re-tested on the live build before merge.
+- **Evals:** the harness and the 40 intents were written with AI assistance and run locally against the Gemini API. The numbers in this README come from that run.
+- **Human:** scope, product decisions, approvals, every merge and this submission.
