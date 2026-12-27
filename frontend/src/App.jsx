@@ -681,9 +681,24 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = bottomRef.current?.parentElement;
+    if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
     if (user?.id) localStorage.setItem(`twiggy_chat_${user.id}`, JSON.stringify(messages.slice(-50)));
   }, [messages, user?.id]);
+
+  useEffect(() => {
+    if (!chatError) return undefined;
+    const t = setTimeout(() => setChatError(null), 10000);
+    return () => clearTimeout(t);
+  }, [chatError]);
+
+  useEffect(() => {
+    if (voiceState !== 'error') return undefined;
+    const t = setTimeout(() => setVoiceState('idle'), 8000);
+    return () => clearTimeout(t);
+  }, [voiceState]);
 
   useEffect(() => {
     localStorage.setItem('twiggy_needs_confirmation', String(needsConfirmation));
@@ -948,7 +963,7 @@ export default function App() {
               </div>
             </div>
           )}
-          {messages.map((message, index) => (
+          {messages.filter((m) => !(messages.length <= 1 && m.role === 'assistant')).map((message, index) => (
               <div className={`message ${message.role}`} key={index}>
                 <div className="bubble">{message.role === 'assistant' ? <AssistantReply text={message.text} onSend={send} dishes={message.dishes} confirmationLabel={message.confirmationLabel} nextAction={message.nextAction} needsConfirmation={message.needsConfirmation} isLatest={index === messages.length - 1} /> : message.text}{busy && index === messages.length - 1 && !message.text && <span className="typing" aria-live="polite" aria-label="Genie is thinking"><i /><i /><i /> Genie is checking your diet and budget...</span>}</div>
                 <ToolTrace tools={message.tools} />
@@ -957,7 +972,7 @@ export default function App() {
             {chatError && (
               <div className="chat-error" role="alert">
                 <div className="err-head">⚠ Message not sent</div>
-                <p className="err-body">Couldn't reach the kitchen. Check your connection and try again.</p>
+                <p className="err-body">{chatError.message || "Couldn't reach the kitchen. Check your connection and try again."}</p>
                 <button type="button" onClick={() => setChatError(null)}>Dismiss</button><button className="err-retry" onClick={() => { setMessages((old) => { const copy=[...old]; const idx=copy.map(m=>m.role+':'+m.text).lastIndexOf('user:'+chatError.retryText); if(idx>=0) copy.splice(idx,1); return copy; }); send(chatError.retryText); }}>Try again</button>
               </div>
             )}
